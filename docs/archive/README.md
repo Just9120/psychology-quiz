@@ -1,6 +1,6 @@
 # Архив проектной документации
 
-Действующие требования находятся в [спецификации](../project-spec.md), AC/findings/Goal и Evidence — в [плане](../delivery-plan.md), команды и процедуры — в [README](../../README.md). Архив сохраняет прежние отчёты и решения для трассировки; слова current/ready, старые числа и рекомендации отдельных PR относятся только к описанному там состоянию.
+Действующие требования находятся в [спецификации](../project-spec.md), AC/findings/Goal и Evidence — в [локальных записях](../../README.md#рабочее-состояние), команды и процедуры — в [README](../../README.md). Архив сохраняет прежние отчёты и решения для трассировки; слова current/ready, старые числа и рекомендации отдельных PR относятся только к описанному там состоянию.
 
 ## Перенесённые отчёты о контенте
 
@@ -16,12 +16,11 @@
 | [Glossary quality alignment](glossary_global_quality_alignment.md) | Снимок repo-evidence изменений и confusable metadata | E05, F-026: source-backed semantic review. Закрытие legacy publication loopholes F-102/103 не закрывает полноту редакторской проверки. |
 | [Glossary coverage](glossary_coverage.md) | Исторические counts и режимы прежних восьми тем | E05, F-026: актуальные counts/режимы подтверждаются loader, tests и текущим планом; исходные цифры не использовать как current baseline. |
 
-Исторические рекомендации сохраняются для reconciliation по current content edition: перенос не закрывает открытые source/semantic/UX findings и не разрешает добавлять вопросы, менять ID или публиковать приватные источники. Полный актуальный реестр сохраняется в delivery-plan, новый реестр здесь не создаётся.
+Исторические рекомендации сохраняются для reconciliation по current content edition: перенос не закрывает открытые source/semantic/UX findings и не разрешает добавлять вопросы, менять ID или публиковать приватные источники. Отложенные обязательства и материалы сверки хранятся локально по правилам рабочего состояния.
 
 ## Прочие материалы
 
 - [Прежний student PWA draft](student-access-draft.md): исключённый student PWA scope; фактические data flows — в [data processing](../data-processing.md).
-- [Архив завершённых Goal](../delivery-plan-archive.md): история delivery, primary records и ограничений.
 
 ## Исторические предложения учебных разделов
 

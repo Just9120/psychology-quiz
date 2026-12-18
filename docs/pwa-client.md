@@ -1,6 +1,6 @@
 # Самостоятельный PWA quiz client
 
-[README](../README.md#pwa-local-run-и-проверки) хранит canonical команды; [auth contract](pwa-auth.md) — конфигурацию сервера, sessions, почту и identity policy. Исходники — [pwa](../pwa/). Owner PWA опубликована на установленном HTTPS target; конфигурация и процедура — [PWA delivery](pwa-delivery.md). Public smoke/browser evidence и owner-reported mail/standalone acceptance — [план](delivery-plan.md#завершённая-goal--pwa-first-001).
+[README](../README.md#pwa-local-run-и-проверки) хранит canonical команды; [auth contract](pwa-auth.md) — конфигурацию сервера, sessions, почту и identity policy. Исходники — [pwa](../pwa/). Owner PWA опубликована на установленном HTTPS target; конфигурация и процедура — [PWA delivery](pwa-delivery.md). Public smoke/browser evidence и owner-reported mail/standalone acceptance — [рабочее состояние](../README.md#рабочее-состояние).
 
 ## Клиент и границы
 

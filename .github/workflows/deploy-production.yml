@@ -16,14 +16,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Deploy production
+  scope:
+    name: Classify production delivery
     if: >-
       github.repository == 'Just9120/psychology-quiz' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      required: ${{ steps.delivery.outputs.required }}
+    steps:
+      - name: Checkout the trusted default branch revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify latest exact-revision CI
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check_deploy_candidate.py
+      - name: Compare with the last confirmed production deployment
+        id: delivery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+        run: python .github/scripts/deployment_scope.py
+
+  deploy:
+    name: Deploy production
+    needs: scope
+    if: needs.scope.outputs.required == 'true'
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 15

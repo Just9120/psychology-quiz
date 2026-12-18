@@ -1,6 +1,6 @@
 # Owner PWA: auth contract и эксплуатация
 
-Действующая граница owner-only PWA — [spec](project-spec.md), состояние/Evidence — [план](delivery-plan.md). Общий quiz service принимает проверенный `users.id`; web request не задаёт actor. Telegram routes продолжают проверять initData и доступны всем проверенным Telegram users. По D-29 student PWA и публичная demo исключены из текущих требований; сохранённые схемы приглашений не означают разрешённый запуск. Merge двух историй не поддерживается.
+Действующая граница owner-only PWA — [spec](project-spec.md), состояние/Evidence — [рабочее состояние](../README.md#рабочее-состояние). Общий quiz service принимает проверенный `users.id`; web request не задаёт actor. Telegram routes продолжают проверять initData и доступны всем проверенным Telegram users. По D-29 student PWA и публичная demo исключены из текущих требований; сохранённые схемы приглашений не означают разрешённый запуск. Merge двух историй не поддерживается.
 
 ## Конфигурация
 

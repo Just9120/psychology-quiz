@@ -4,7 +4,7 @@
 
 [Compose](../docker-compose.yml) запускает API как `uvicorn app.miniapp_fastapi_runtime:app` в отдельном сервисе `psych_quiz_miniapp_api` на loopback port 8081. Бот запускается отдельно; `MINIAPP_LEGACY_API_ENABLED=false` отключает встроенный `ThreadingHTTPServer` в этом delivery configuration. Legacy adapter сохранён для совместимости и адресных проверок; исторические слова «current MVP» ниже относятся к первоначальной реализации и не описывают текущий deployment. Фактическая запущенная версия подтверждается только delivery records и post-checks в [процедуре поставки](miniapp-deployment-qa.md).
 
-Общие продуктовые контракты задаёт [spec](project-spec.md), запуск и hydration — [reference](miniapp_setup_hydration.md), текущую работу и gates — [plan](delivery-plan.md). Старый phased rollout FastAPI ниже завершён как изменение архитектуры; это не новая последовательность PR и не основание повторно переключать production.
+Общие продуктовые контракты задаёт [spec](project-spec.md), запуск и hydration — [reference](miniapp_setup_hydration.md), текущую работу и gates — [рабочее состояние](../README.md#рабочее-состояние). Старый phased rollout FastAPI ниже завершён как изменение архитектуры; это не новая последовательность PR и не основание повторно переключать production.
 
 ## Current transport resource guard
 
@@ -12,7 +12,7 @@
 
 ## Status and scope
 - Document type: **historical/supporting design + implemented architecture summary**.
-- Current product behavior is defined in `docs/project-spec.md`; current delivery state is defined in `docs/delivery-plan.md`.
+- The [project specification](project-spec.md) defines current product behavior. See [local project state](../README.md#рабочее-состояние).
 - This file must not authorize new Mini App implementation by itself. Treat old plans, slices, and tradeoffs below as supporting context only.
 - Original Mini App runner work implemented setup, state hydration, in-app question rendering, answer submission, feedback, next transition, completed/result view, and in-window new quiz restart.
 - Runtime behavior in current state:
@@ -24,13 +24,13 @@
 ## Historical implementation summary
 - Client transport for critical POSTs uses `simple_body`; retries include pre-retry state resync and early hedge recovery.
 - API responses in current MVP are served by legacy `ThreadingHTTPServer` path with HTTP/1.1 + explicit `Content-Length` hardening.
-- Historical target considered after the original runner work: migrate HTTP serving layer to FastAPI + uvicorn while preserving endpoint contracts and server-authoritative quiz semantics. Current delivery authority remains `docs/delivery-plan.md`.
+- Historical target considered after the original runner work: migrate HTTP serving layer to FastAPI + uvicorn while preserving endpoint contracts and server-authoritative quiz semantics. See [local project state](../README.md#рабочее-состояние).
 - Automatic `sendData` fallback after API failure is intentionally disabled to avoid duplicate/misaligned state transitions.
 
 - Historical FastAPI target was phased: Phase 1 repo-only implementation (no production traffic/CD change), Phase 2 separate production switch-over PR, Phase 3 legacy HTTP-layer cleanup after soak.
 
 ## Historical target scope considered during Mini App runner design
-These UX capabilities were considered during the Mini App runner design. The core setup/question/answer/feedback/result flow is now implemented as product-facing opt-in Mini App behavior; use `docs/project-spec.md` for current product behavior and `docs/delivery-plan.md` for active delivery state.
+These UX capabilities were considered during the Mini App runner design. The core setup/question/answer/feedback/result flow is now implemented as product-facing opt-in Mini App behavior; use `docs/project-spec.md` for current product behavior and [local project state](../README.md#рабочее-состояние) for active delivery state.
 
 1. Question display inside Mini App.
 2. Answer selection inside Mini App.

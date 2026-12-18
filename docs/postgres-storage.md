@@ -6,9 +6,9 @@ Additive `postgres-v8` использует [work-level reading DDL](../sql/read
 
 Canonical init выполняет upgrade под прежними writer-stop/backup/restore/lock preconditions. [Preservation manifest](../app/postgres_recovery.py) сверяет исходные строки и exact derived projection новых work rows, columns и catalog mapping digest; общий запрет произвольных новых user rows сохраняется. Проверка старых schema hashes v1–v7 остаётся неизменной. Fresh initialization и импорт прежних SQLite versions используют отдельные ветви, не усыновляют неизвестный namespace и не переносят повторно отметки поверх текущего состояния.
 
-Миграции v8/v9 входят в поставленный runtime baseline аудита21.10 (`a8c02a3`). Exact image/schema и CI/CD records находятся в [плане](delivery-plan.md#current-audit--audit-review-20261021). Это действующий контракт, а не новое поручение на миграцию. Helper не запускать отдельно на VPS.
+Миграции v8/v9 входят в поставленный runtime baseline аудита21.10 (`a8c02a3`). Exact image/schema и CI/CD records находятся в [локальных записях](../README.md#рабочее-состояние). Это действующий контракт, а не новое поручение на миграцию. Helper не запускать отдельно на VPS.
 
-PostgreSQL 18.6, psycopg 3.3.6. Production cutover выполнен 20.09.2026; его Evidence и первичные records — в [delivery plan](delivery-plan.md). Раздел подготовки ниже нужен только для нового согласованного cutover; для последующих изменений используется обычный CD. Фактическая версия восстанавливается по CI/CD records и host phase record.
+PostgreSQL 18.6, psycopg 3.3.6. Production cutover выполнен 20.09.2026; его Evidence и первичные records — в [локальных записях](../README.md#рабочее-состояние). Раздел подготовки ниже нужен только для нового согласованного cutover; для последующих изменений используется обычный CD. Фактическая версия восстанавливается по CI/CD records и host phase record.
 
 ## Выбор БД и контракт
 
@@ -150,7 +150,7 @@ flock -n /tmp/psychology-quiz-deploy.lock python3 scripts/backup_retention_plan.
 
 [backup_retention.py](../scripts/backup_retention.py) применяет D-47 только к /opt/psychology-quiz/.postgres/backups, под общей deploy lock. Без --apply только план; с --apply --expected-sha <проверенная-revision> проверяются чистая main/exact origin и удаляются лишь известные record.json/database.dump units из свежего перепроверенного плана. Новый unit с unknown файлами, небезопасными paths/permissions, повреждённым dump, unfinished recovery или конфликтом плана не удаляется. Минимум две verified точки каждого cluster и control-record pins сохраняются. Recovery records, live DB и полные VPS snapshots не удаляются. Частичный сбой не считать успешной очисткой.
 
-Процедура поставлена со scoped systemd timer. Primary CD38033814797 на `a93e3d85b36c0936c066e54767b0dc439c8c9e1c` 10.10.2026 подтвердил `BACKUP_TIMER_OK` и `PRIVACY_RUNTIME_OK`; сводка — в [плане](delivery-plan.md#e-aud10--полный-аудит-10102026). Это подтверждение установки и проверенного runtime, а не доказательство удаления конкретного backup в каждом scheduled run. Ручной --apply требует проверенной поставленной revision и read-only review точного плана. Application/Nginx logs и переданные копии обрабатываются отдельно.
+Процедура поставлена со scoped systemd timer. Primary CD38033814797 на `a93e3d85b36c0936c066e54767b0dc439c8c9e1c` 10.10.2026 подтвердил `BACKUP_TIMER_OK` и `PRIVACY_RUNTIME_OK`; сводка — в [локальных записях](../README.md#рабочее-состояние). Это подтверждение установки и проверенного runtime, а не доказательство удаления конкретного backup в каждом scheduled run. Ручной --apply требует проверенной поставленной revision и read-only review точного плана. Application/Nginx logs и переданные копии обрабатываются отдельно.
 
 
 ## Ежедневный запуск локальной очистки

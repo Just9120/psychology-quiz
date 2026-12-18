@@ -123,7 +123,7 @@ Native проверка обязательна в существующем backe
 
 Сверка 06.10.2026, ветка `codex/project-completion`: native PostgreSQL deletion/export/recovery checks уже прошли на delivered baseline `3c10221592bdc749f349f8a34db9e7f603f80097` (main CI `37369443143`, CD `37428925553`). Они подтверждают actor isolation и сохранность state в своих сценариях, но не юридическое соответствие, фактическую географию или сроки хранения. Для поставленной OAuth schema v9 main CI37535922810/head eb57072 PASS: backend job112516673767 выполнил Behavioral regression suite, PWA job112516674155 — PostgreSQL browser regression. Native fixture в CI отклоняет отсутствующий PostgreSQL target, поэтому этот запуск не подменяется локальным skip. Privacy deletion/export modules и схема не изменены локальным retention diff; новая runtime output path/helper всё равно требует нового CI/CD. Private search VPS checks baseline PASS по record `/root/psychology-search-check-dPLNP3lJ`; это ограниченный набор retrieval cases и resource measurements, не утверждение об отсутствии любых внешних запросов. RAG отложен по D-44.
 
-Статусы и Evidence остаются в [delivery plan](delivery-plan.md); AC-PRIV-01/02/05 не закрываются этим документом целиком.
+Статусы и Evidence остаются в [локальных записях](../README.md#рабочее-состояние); AC-PRIV-01/02/05 не закрываются этим документом целиком.
 
 ## Сохранённый student PWA state
 
