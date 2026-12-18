@@ -17,7 +17,7 @@ SHA = "a" * 40
     ([""], False),
     (["README.md", "docs/delivery-plan.md", "docs/delivery-plan-archive.md"], False),
     (["AGENTS.md", "ci-cd-rules.md", ".github/workflows/deploy-production.yml",
-      ".github/scripts/deployment_scope.py", "tests/test_deployment_scope.py"], False),
+      ".github/scripts/deployment_scope.py", "tests/test_ci_scope.py", "tests/test_deployment_scope.py"], False),
     (["README.md", "app/main.py"], True),
     (["content/questions/example.json"], True),
     (["pwa/src/App.tsx"], True),
@@ -56,6 +56,53 @@ def test_docs_after_an_undeployed_runtime_commit_still_require_delivery(tmp_path
     assert not classify(candidate, runtime, root=tmp_path)
     with pytest.raises(ValueError, match="Exact production base"):
         classify(runtime, deployed, root=tmp_path)
+
+
+def test_only_reviewed_ci_transition_is_excluded_from_delivery(tmp_path, monkeypatch):
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Workflow test")
+    git("config", "user.email", "workflow@example.test")
+    path = ".github/workflows/ci.yml"
+    workflow = tmp_path / path
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text("name: original CI\n", encoding="utf-8")
+    git("add", path)
+    git("commit", "-qm", "deployed")
+    older_deployment = git("rev-parse", "HEAD")
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/worker.py").write_text("initial runtime change\n", encoding="utf-8")
+    git("add", "app/worker.py")
+    git("commit", "-qm", "latest deployed runtime")
+    deployed = git("rev-parse", "HEAD")
+
+    def entry(revision):
+        return git("ls-tree", revision, "--", path).partition("\t")[0]
+
+    workflow.write_text("name: CI with manual validation\n", encoding="utf-8")
+    git("commit", "-qam", "reviewed CI change")
+    reviewed = git("rev-parse", "HEAD")
+    monkeypatch.setitem(classify.__globals__, "MANUAL_REGRESSION_CI_TRANSITION",
+                        (entry(deployed), entry(reviewed)))
+    monkeypatch.setitem(classify.__globals__, "MANUAL_REGRESSION_ROLLOUT_PARENT", deployed)
+    assert not classify(reviewed, deployed, root=tmp_path)
+    with pytest.raises(ValueError, match="outside the manual regression rollout scope"):
+        classify(reviewed, older_deployment, root=tmp_path)
+
+    (tmp_path / "app/worker.py").write_text("runtime change\n", encoding="utf-8")
+    git("commit", "-qam", "undeployed runtime change")
+    assert classify(git("rev-parse", "HEAD"), deployed, root=tmp_path)
+
+    git("checkout", "-qb", "unreviewed", reviewed)
+    workflow.write_text("name: unreviewed CI\n", encoding="utf-8")
+    git("commit", "-qam", "unreviewed CI change")
+    assert classify(git("rev-parse", "HEAD"), deployed, root=tmp_path)
+
+    git("rm", path)
+    git("commit", "-qm", "remove CI workflow")
+    assert classify(git("rev-parse", "HEAD"), deployed, root=tmp_path)
 
 
 @pytest.mark.parametrize(("job_status", "status", "run_sha"), [

@@ -1,8 +1,54 @@
+import os
+from pathlib import Path
 import subprocess
+import sys
+import textwrap
 
 import pytest
 
 from scripts.ci_scope import changed_paths, documentation_only, dependency_lock
+
+
+@pytest.mark.parametrize(("ref", "expected_sha", "error"), [
+    ("refs/heads/main", "a" * 40, None),
+    ("refs/heads/main", "b" * 40, "does not match expected_sha"),
+    ("refs/heads/main", "", "full 40-character Git SHA"),
+    ("refs/heads/main", "a" * 39, "full 40-character Git SHA"),
+    ("refs/heads/topic", "a" * 40, "on main"),
+    ("refs/tags/main", "a" * 40, "on main"),
+])
+def test_manual_regression_sha_step(ref, expected_sha, error):
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    guard, checkout = workflow.split("- name: Verify requested regression SHA", 1)[1].split(
+        "- uses: actions/checkout", 1
+    )
+    assert "if: github.event_name == 'workflow_dispatch'" in guard
+    assert "REGRESSION_EXPECTED_SHA: ${{ inputs.expected_sha }}" in guard
+    assert "Classify documentation-only changes" in checkout
+    program = guard.split("python3 - <<'PY'\n", 1)[1].rsplit("\n          PY", 1)[0]
+    result = subprocess.run(
+        [sys.executable, "-c", textwrap.dedent(program)],
+        env={**os.environ, "GITHUB_REF": ref, "GITHUB_SHA": "a" * 40,
+             "REGRESSION_EXPECTED_SHA": expected_sha},
+        text=True, capture_output=True, check=False,
+    )
+    if error is None:
+        assert result.returncode == 0, result.stderr
+        assert f"REGRESSION_SHA_VALIDATED revision={expected_sha}" in result.stdout
+    else:
+        assert result.returncode != 0
+        assert error in result.stderr
+
+
+def test_regression_guard_preserves_automatic_ci_and_blocks_rejected_manual_jobs():
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:\n    inputs:\n      expected_sha:" in workflow
+    assert "required: true" in workflow.split("expected_sha:", 1)[1].split("permissions:", 1)[0]
+    condition = "if: always() && (github.event_name != 'workflow_dispatch' || needs.scope.result == 'success')"
+    for name in ("pwa-client", "validate-and-smoke-test"):
+        assert f"  {name}:\n    needs: scope\n    {condition}" in workflow
+    assert "github.event_name == 'workflow_dispatch' && github.run_id || github.ref" in workflow
+    assert "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}" in workflow
 
 
 @pytest.mark.parametrize("paths,expected", [

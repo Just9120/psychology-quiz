@@ -17,8 +17,17 @@ from scripts.ci_scope import changed_paths, documentation_only
 DELIVERY_CONTROL_FILES = frozenset({
     ".github/scripts/deployment_scope.py",
     ".github/workflows/deploy-production.yml",
+    "tests/test_ci_scope.py",
     "tests/test_deployment_scope.py",
 })
+# This exact CI change adds the manual regression SHA guard and isolates manual runs.
+# Any other CI workflow change remains delivery-sensitive.
+CI_WORKFLOW = ".github/workflows/ci.yml"
+MANUAL_REGRESSION_CI_TRANSITION = (
+    "100644 blob ade085f89abf2fce5c36435f71d98006e6c9d214",
+    "100644 blob 7cca8fd806a84b7075956d11c431055661a60e90",
+)
+MANUAL_REGRESSION_ROLLOUT_PARENT = "3d1d7dcf52e0895ae13a31c65f97c322b4e311d1"
 
 
 def requires_delivery(paths: list[str]) -> bool:
@@ -63,7 +72,25 @@ def classify(candidate: str, baseline: str, *, root: Path = ROOT) -> bool:
         raise ValueError("Exact production base and candidate checkout are required")
     subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", baseline, candidate],
                    check=True)
-    return requires_delivery(changed_paths(baseline, root=root))
+    paths = changed_paths(baseline, root=root)
+    if CI_WORKFLOW not in paths:
+        return requires_delivery(paths)
+    ci_transition = tuple(
+        subprocess.check_output(
+            ["git", "-C", str(root), "ls-tree", revision, "--", CI_WORKFLOW], text=True,
+        ).partition("\t")[0]
+        for revision in (baseline, candidate)
+    )
+    if ci_transition == MANUAL_REGRESSION_CI_TRANSITION:
+        paths.remove(CI_WORKFLOW)
+    required = requires_delivery(paths)
+    if required and ci_transition[1] == MANUAL_REGRESSION_CI_TRANSITION[1]:
+        parent = subprocess.check_output(
+            ["git", "-C", str(root), "rev-parse", f"{candidate}^1"], text=True,
+        ).strip()
+        if parent == MANUAL_REGRESSION_ROLLOUT_PARENT:
+            raise ValueError("Production delivery is outside the manual regression rollout scope")
+    return required
 
 
 def main() -> None:

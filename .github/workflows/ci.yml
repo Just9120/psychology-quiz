@@ -8,13 +8,19 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full 40-character commit SHA requested for regression on main
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A manual regression must not cancel or queue behind required main CI.
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   scope:
@@ -26,6 +32,25 @@ jobs:
       # Main still supplies both exact-revision artifacts to the existing CD.
       build_artifacts: ${{ steps.scope.outputs.runtime_checks != 'false' || github.event_name != 'pull_request' }}
     steps:
+      - name: Verify requested regression SHA
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REGRESSION_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          expected = os.environ["REGRESSION_EXPECTED_SHA"]
+          if os.environ["GITHUB_REF"] != "refs/heads/main":
+              sys.exit("Run full regression on main")
+          if not re.fullmatch(r"[0-9a-f]{40}", expected):
+              sys.exit("Provide expected_sha as a full 40-character Git SHA")
+          if expected != os.environ["GITHUB_SHA"]:
+              sys.exit("The selected workflow revision does not match expected_sha")
+          print(f"REGRESSION_SHA_VALIDATED revision={expected}")
+          PY
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
@@ -81,7 +106,7 @@ jobs:
 
   pwa-client:
     needs: scope
-    if: always()
+    if: always() && (github.event_name != 'workflow_dispatch' || needs.scope.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -175,7 +200,7 @@ jobs:
 
   validate-and-smoke-test:
     needs: scope
-    if: always()
+    if: always() && (github.event_name != 'workflow_dispatch' || needs.scope.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
