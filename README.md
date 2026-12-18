@@ -49,8 +49,8 @@ Production can run in either long polling or webhook mode. Long polling remains 
 ## CI/CD and deployment model
 
 Repository-visible GitHub Actions are split by responsibility:
-- open PR and merge approved changes to `main`;
-- CI validation runs on pull requests, pushes to `main`, and manual `workflow_dispatch`; [scope classifier](scripts/ci_scope.py) проверяет полный diff до PostgreSQL/browser setup. Только README/AGENTS/ci-cd-rules и Markdown в docs допускают пропуск runtime regressions. Тогда backend устанавливает runtime lock без неиспользуемого pytest; неизвестный выбор сохраняет полный dev lock. Pip cache привязан к lockfiles, установка всегда проверяет hashes. Validators/DB smoke, frontend checks/build и exact-revision artifacts сохраняются. Required jobs остаются активными, ошибка classifier останавливает их; code/content/Vault/dependency/workflow changes и manual runs выполняют полный набор;
+- Для обычного PR проведите self-review, локально выполните минимальный набор проверок по изменениям и рискам и закройте отдельные REQUIRED до push. Штатный CI выполняется в GitHub Actions. Общий LocalCI применяется по явному запросу на конкретную полную регрессию или специальную диагностику.
+- CI validation runs on pull requests, pushes to `main`, and manual `workflow_dispatch`; [scope classifier](scripts/ci_scope.py) проверяет полный diff до PostgreSQL/browser setup. Только README/AGENTS/ci-cd-rules и Markdown в docs допускают пропуск runtime regressions. Тогда backend устанавливает runtime lock без неиспользуемого pytest; неизвестный выбор сохраняет полный dev lock. Pip cache привязан к lockfiles, установка всегда проверяет hashes. Для docs-only PR остаются проверка ссылок, документационный контракт, статические проверки, контентные валидаторы и SQLite smoke. Сборки и доверенные артефакты точной ревизии сохраняются для штатного CI на `main`. Required jobs остаются активными, ошибка classifier останавливает их; code/content/Vault/dependency/workflow changes и manual runs выполняют полный набор;
 - routine delivery follows [AGENTS.md](AGENTS.md) and [project procedures](docs/miniapp-deployment-qa.md); workflow/settings changes require their own authorized scope;
 - CI must not deploy, access production SSH, or mutate production runtime state;
 - deployment/CD uses Repository Secrets and the configured target environment; after merge, verify deployed commit/runtime state when deployment matters;
@@ -60,6 +60,10 @@ Repository-visible GitHub Actions are split by responsibility:
 
 
 ## Быстрый старт и проверки
+
+Для обычного PR выбирайте точечные проверки по затронутому поведению. Обновляйте тесты изменённого поведения с учётом рисков и закрывайте отдельные обязательные проверки до push. Сначала смотрите сводку, при сбое — нужный фрагмент лога. Повтор успешного прогона нужен при изменении его входов, обязательном повторе или конкретной причине.
+
+Полную регрессию запускайте по явному запросу на конкретный прогон и точный SHA из `main`. Для локального прогона используйте checkout заказанного SHA. При ручном запуске GitHub Actions сверьте ref и SHA до запуска, затем сразу проверьте `head_sha` записи. При несовпадении остановите свой ещё выполняющийся прогон и исключите его результат из приёмки. Условия отдельной диагностики и поставки описаны в [CI/CD Rules](ci-cd-rules.md).
 
 Рабочий каталог — корень репозитория. Runtime/CI: Python 3.12, package manager — pip; прямые зависимости задают [requirements.txt](requirements.txt), [requirements-dev.txt](requirements-dev.txt) и [requirements-search.txt](requirements-search.txt). До runtime dependencies устанавливается [requirements-bootstrap.lock](requirements-bootstrap.lock): закреплённый pip с актуальным bundled CA. Linux runtime/CI устанавливают соответствующие `*.lock` с проверкой хешей; эти файлы получены для Python 3.12 на x86_64 Linux. Для локальной работы используйте изолированное Python-окружение; команды ниже предполагают, что оно активировано. На Windows установка из прямых requirements остаётся локальным вариантом и не подтверждает точный Linux dependency graph.
 
@@ -91,7 +95,7 @@ PowerShell: вместо Bash export задайте `$env:DB_PATH = Join-Path $e
 
 | Назначение | Canonical команда / условие |
 | --- | --- |
-| Behavioral suite | На Linux `python -m pip install --require-hashes -r requirements-dev.lock`; на Windows `python -m pip install -r requirements-dev.txt`, затем `python -m pytest -q`; временные/in-memory DB внутри tests. Frontend security regression требует Node.js без npm dependencies; Docker compose contract требует Docker CLI (локально иначе skip; в CI обязателен) |
+| Полная Python behavioral suite | На Linux `python -m pip install --require-hashes -r requirements-dev.lock`; на Windows `python -m pip install -r requirements-dev.txt`, затем `python -m pytest -q`; временные/in-memory DB внутри tests. Frontend security regression требует Node.js без npm dependencies; Docker compose contract требует Docker CLI (локально иначе skip; в CI обязателен) |
 | Выбранная suite | `python -m pytest tests/test_miniapp_frontend_contract.py -q` для frontend/docs contracts; выбирайте другие существующие test modules по diff |
 | FastAPI local run | `python -m uvicorn app.miniapp_fastapi_runtime:app --host 127.0.0.1 --port 8081`; тот же тестовый DB_PATH/BOT_TOKEN; подробности в [runbook](docs/miniapp-deployment-qa.md) |
 | Python format / lint / typecheck | N/A: отдельных команд нет; whitespace проверяет `git diff --check`. Frontend typecheck — ниже |
@@ -188,7 +192,7 @@ Owner PWA auth backend поставляется выключенным по ум
 
 ## PWA local run и проверки
 
-Рабочий каталог `pwa/`; Node **22.23.1**, npm **12.0.2**, [package-lock.json](pwa/package-lock.json). Установите Python dependencies в отдельное окружение по командам выше.
+Рабочий каталог `pwa/`; Node **22.23.1**, npm **12.0.2**, [package-lock.json](pwa/package-lock.json). Установите Python dependencies в отдельное окружение по командам выше. Для обычного PR выбирайте из команд ниже только проверки затронутых частей. Для узкой проверки компонента укажите файл теста, например `npm test -- tests/progress.test.tsx`. Сборки и browser checks запускайте по риску и применимым требованиям.
 
 ```bash
 npm ci --ignore-scripts
