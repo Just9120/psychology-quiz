@@ -1,6 +1,6 @@
 # Mini App Runner Audit — 2026-05-24 (after #146)
 
-> Контекст документа: прежний review/RFC с ограниченным scope и Evidence на описанную в нём версию. Согласованные требования — [spec](../project-spec.md), текущие AC/findings и выбор работы — [план](../delivery-plan.md). Старые рекомендации и слова «current/ready» не подтверждают новые AC и не разрешают реализацию.
+> Контекст документа: прежний review/RFC с ограниченным scope и Evidence на описанную в нём версию. Согласованные требования — [spec](../project-spec.md), текущие AC/findings и выбор работы — [рабочее состояние](../../README.md#рабочее-состояние). Старые рекомендации и слова «current/ready» не подтверждают новые AC и не разрешают реализацию.
 
 ## 1) Executive summary
 
@@ -232,7 +232,7 @@ Reviewed:
 - `README.md`
 - `docs/miniapp-quiz-runner-design.md`
 - `docs/miniapp-deployment-qa.md`
-- `docs/delivery-plan.md`
+- Then-current delivery plan, preserved in the local audit archive
 
 Findings:
 1. **Outdated/historical blending risk (medium):** design doc mixes prior-phase constraints with newer API behavior without a strict “current canonical flow” section.

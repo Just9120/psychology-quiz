@@ -12,7 +12,7 @@
 
 При первом сбое загрузки клиент показывает ошибку и «Повторить загрузку», которая повторно получает options/state. После неопределённого результата записи используется восстановление сохранённой попытки; frontend не начинает новую попытку автоматически. Новый квиз с активной попыткой требует явного подтверждения и `expected_session_id`/`replace_active`, проверяемых backend.
 
-Действующий browser contract — [Mini App E2E](../pwa/tests/e2e/miniapp.spec.ts): запуск без Telegram, fixed-origin requests, first-load retry, ответы и восстановление потерянного ответа/чужой сессии. Эти сценарии используют synthetic proof и route mocks, не подтверждают живой Telegram/VPS. Canonical commands и обязательные CI checks находятся в [README](../README.md); актуальные результаты и ограничения — в [плане](delivery-plan.md).
+Действующий browser contract — [Mini App E2E](../pwa/tests/e2e/miniapp.spec.ts): запуск без Telegram, fixed-origin requests, first-load retry, ответы и восстановление потерянного ответа/чужой сессии. Эти сценарии используют synthetic proof и route mocks, не подтверждают живой Telegram/VPS. Canonical commands и обязательные CI checks находятся в [README](../README.md); актуальные результаты и ограничения — в [локальных записях](../README.md#рабочее-состояние).
 
 ## Сохранённый legacy HTML contract
 

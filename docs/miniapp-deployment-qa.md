@@ -8,9 +8,9 @@ Git access, VPS remote/ключи и visibility не меняются в это�
 
 ## Действующие правила и delivery snapshot
 
-[AGENTS.md](../AGENTS.md) задаёт routine Git/PR/delivery flow; [ci-cd-rules.md](../ci-cd-rules.md) — настройку и исправление pipeline. Продуктовый target — [spec](project-spec.md); AC/findings/checkpoint — [план](delivery-plan.md). Текущая production БД — PostgreSQL; её подтверждённый cutover и primary records указаны в [плане](delivery-plan.md), а backup/recovery и штатный CD — в [PostgreSQL storage](postgres-storage.md). Ниже сохранены также исторические процедуры Telegram/SQLite, которые применяются лишь к соответствующей среде/версии. Поставка PWA — в [PWA procedure](pwa-delivery.md).
+[AGENTS.md](../AGENTS.md) задаёт routine Git/PR/delivery flow; [ci-cd-rules.md](../ci-cd-rules.md) — настройку и исправление pipeline. Продуктовый target — [spec](project-spec.md); AC/findings/checkpoint — [рабочее состояние](../README.md#рабочее-состояние). Текущая production БД — PostgreSQL; её подтверждённый cutover и primary records указаны в [локальных записях](../README.md#рабочее-состояние), а backup/recovery и штатный CD — в [PostgreSQL storage](postgres-storage.md). Ниже сохранены также исторические процедуры Telegram/SQLite, которые применяются лишь к соответствующей среде/версии. Поставка PWA — в [PWA procedure](pwa-delivery.md).
 
-Процедура первоначально введена в PLATFORM-STABILIZATION-001 на base `df383200fd0e6c389038f5b080ec23310a26be07`. Её прежний `PENDING` относился к тому checkpoint, а не к текущей поставке. Действующие CI/CD records и runtime-версию сверяйте по [плану](delivery-plan.md) и primary GitHub/VPS records; исторические результаты ниже действуют только для названных ими версий.
+Процедура первоначально введена в PLATFORM-STABILIZATION-001 на base `df383200fd0e6c389038f5b080ec23310a26be07`. Её прежний `PENDING` относился к тому checkpoint, а не к текущей поставке. Действующие CI/CD records и runtime-версию сверяйте по первичным записям GitHub/VPS и [локальным материалам проверки](../README.md#рабочее-состояние); исторические результаты ниже действуют только для названных ими версий.
 
 | Поверхность | Контракт / ограничение |
 | --- | --- |
@@ -81,7 +81,7 @@ assets в CI до merge. Не заменять deploy command на bare `npx wra
 На 10.10 main build `b0030a9a-1df3-416f-b4f6-d254f4993399` успешен;
 проверенные assets соответствуют поставленной версии. Это Evidence указанных
 поставок, а не гарантия неизменности внешних настроек после проверки. Актуальные
-revision, primary records и ограничения доступа — в [плане](delivery-plan.md#окружения-и-delivery-facts-read-only1010).
+revision, primary records и ограничения доступа — в [локальных записях](../README.md#рабочее-состояние).
 
 1. Опубликовать `miniapp-react/index.html` и его assets на HTTPS static hosting в deployment environment.
 2. После готовности Cloudflare custom domain установить `MINI_APP_URL` на этот HTTPS URL в runtime `.env` на VPS.

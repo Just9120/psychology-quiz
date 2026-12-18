@@ -1,6 +1,6 @@
 # RFC: Literature / Reading Tracker runtime contour
 
-> Контекст документа: прежний review/RFC с ограниченным scope и Evidence на описанную в нём версию. Согласованные требования — [spec](../project-spec.md), текущие AC/findings и выбор работы — [план](../delivery-plan.md). Старые рекомендации и слова «current/ready» не подтверждают новые AC и не разрешают реализацию.
+> Контекст документа: прежний review/RFC с ограниченным scope и Evidence на описанную в нём версию. Согласованные требования — [spec](../project-spec.md), текущие AC/findings и выбор работы — [рабочее состояние](../../README.md#рабочее-состояние). Старые рекомендации и слова «current/ready» не подтверждают новые AC и не разрешают реализацию.
 
 Delivery Item ID: `LITERATURE-RUNTIME-RFC-004`
 
@@ -285,6 +285,6 @@ This RFC PR is complete when:
 
 - `docs/literature_runtime_rfc.md` exists;
 - it describes product flow, state model, storage options, API candidates, UX candidates, next-reading logic, privacy, rollout, and non-goals;
-- `docs/delivery-plan.md` has a compact note for `LITERATURE-RUNTIME-RFC-004`;
+- the local history preserves the note for `LITERATURE-RUNTIME-RFC-004`;
 - no runtime, content, API, DB, UI, deployment, question-bank, glossary, or literature JSON files are changed;
 - validation passes with the required documentation-only checks.

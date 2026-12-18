@@ -1,10 +1,10 @@
 # psychology-quiz
 
-`psychology-quiz` — репозиторий PsychologyAtlas. Согласованная цель — учебная платформа с PWA, тестами (включая домашние задания в формате тестов), повторением, прогрессом и source-backed учебными материалами. Требования и AC находятся в [спецификации](docs/project-spec.md), состояние реализации — в [плане](docs/delivery-plan.md). Поставка раздела домашних заданий и её Evidence описаны в плане.
+`psychology-quiz` — репозиторий PsychologyAtlas. Согласованная цель — учебная платформа с PWA, тестами (включая домашние задания в формате тестов), повторением, прогрессом и source-backed учебными материалами. Требования и AC находятся в [спецификации](docs/project-spec.md).
 
-Текущая реализация — Telegram-бот на Python/FastAPI, Mini App и самостоятельный PWA quiz client на React/TypeScript/Vite. Клиенты используют общий backend и банк. Owner PWA опубликована на `psy.cloud-nodes.net`; доступ и поставка описаны в [PWA procedure](docs/pwa-delivery.md), текущая приёмка — в [плане](docs/delivery-plan.md#current-goal). Backend поддерживает SQLite и PostgreSQL; [процедура переноса](docs/postgres-storage.md) сохраняет user state и включает verified backup/restore. Фактический cutover требует operator records. Внутренний pgvector/search обслуживается отдельно от публичного приложения по [операторской процедуре](docs/private-search-operations.md).
+Текущая реализация — Telegram-бот на Python/FastAPI, Mini App и самостоятельный PWA quiz client на React/TypeScript/Vite. Клиенты используют общий backend и банк. Owner PWA опубликована на `psy.cloud-nodes.net`; доступ и поставка описаны в [PWA procedure](docs/pwa-delivery.md). Backend поддерживает SQLite и PostgreSQL; [процедура переноса](docs/postgres-storage.md) сохраняет user state и включает verified backup/restore. Фактический cutover требует operator records. Внутренний pgvector/search обслуживается отдельно от публичного приложения по [операторской процедуре](docs/private-search-operations.md).
 
-Текущее состояние продукта: утверждённые вопросы и термины хранятся в `content/`; актуальный состав банка проверяют canonical validators ниже. Вопросы без достаточного подтверждения сохраняются для истории, но снимаются с новой выдачи. Текущая Goal и подтверждённая история поставки домашних заданий указаны в [плане](docs/delivery-plan.md).
+Текущее состояние продукта: утверждённые вопросы и термины хранятся в `content/`; актуальный состав банка проверяют canonical validators ниже. Вопросы без достаточного подтверждения сохраняются для истории, но снимаются с новой выдачи.
 
 Бот по умолчанию работает в режиме **long polling**; production также может работать в validated webhook mode за конфиг-флагом. Самостоятельный Web UI находится в [pwa](pwa/); Telegram Mini App остаётся opt-in UX внутри Telegram. В чате команда `/literature` открывает тот же личный список чтения и позволяет отметить статус материала; связанная PWA и Mini App видят это состояние. Внешняя генерация вопросов во время работы (RAG/retrieval) отсутствует.
 
@@ -55,7 +55,7 @@ Repository-visible GitHub Actions are split by responsibility:
 - CI must not deploy, access production SSH, or mutate production runtime state;
 - deployment/CD uses Repository Secrets and the configured target environment; after merge, verify deployed commit/runtime state when deployment matters;
 - тот же production CD публикует PWA из проверенного main CI artifact: общий VPS lock, backend checks, atomic static activation и public smoke; порядок, selection и recovery — в [PWA procedure](docs/pwa-delivery.md);
-- CD запускается после успешного CI для trusted push `main` через `workflow_run`; manual main использует тот же exact-revision gate. Для docs-only revision выполняется source sync без пересборки/смены runtime и PWA artifact. Подтверждение — primary CD record, а не наличие workflow.
+- CD после успешного main CI сравнивает точную ревизию с последней подтверждённой поставкой. Документация и перечисленные файлы контроля CD проходят без production job. Входы runtime требуют штатный CD. Условия выбора описаны в [CI/CD Rules](ci-cd-rules.md#условия-применения-в-psychologyatlas).
 - `main` принимает изменения через PR с успешными `pwa-client` и `validate-and-smoke-test` на актуальной revision и свежей base; обход администратором, force push и удаление запрещены. Production Environment принимает только `main`, без отдельного ручного approval; payloads и settings evidence — в [процедуре](docs/miniapp-deployment-qa.md).
 
 
@@ -182,7 +182,7 @@ works, не публикует книги и не меняет личные от
 
 Для ручной проверки сложности есть приватный **read-only** отчёт `python -m scripts.report_difficulty_evidence` из корня репозитория. До запуска задайте `DATABASE_URL` либо `DB_PATH` для известной БД в process environment; если указан PostgreSQL URI, он имеет приоритет. Команда не создаёт SQLite-файл, не меняет `difficulty` и выводит только агрегаты по редакциям: число первых ответов независимых пользователей, долю ошибок и 95% интервал Уилсона. Повторные ответы одного пользователя и неподтверждённые legacy snapshots исключены; интервал не устраняет смещение состава обучающихся. Для production отчёт содержит историю пользователей в агрегированном виде и должен оставаться приватным operator output, без публикации raw JSON в CI/artifacts.
 
-Базовые local services — SQLite и FastAPI; live Telegram smoke требует тестовый bot/client. PostgreSQL runtime и проверки описаны в [PostgreSQL storage](docs/postgres-storage.md); production cutover подтверждён в E-PG-09 [плана](docs/delivery-plan.md). Образ PostgreSQL с pgvector и приватный поисковый индекс подтверждены на VPS: verify на `3c10221592bdc749f349f8a34db9e7f603f80097` прошёл 06.10.2026 (estimate/probe/rebuild/status/QA/benchmark и сохранность user state). Это snapshot названной версии, а не подтверждение любого последующего пакета; дальнейшие операции — по [операторской процедуре](docs/private-search-operations.md) и выбранной Goal. Яндекс 360 требуется для реального PWA onboarding; synthetic suite использует test mailbox. CI запускает Python behavioral suite и frontend checks; ограничения — в плане.
+Базовые local services — SQLite и FastAPI; live Telegram smoke требует тестовый bot/client. PostgreSQL runtime и проверки описаны в [PostgreSQL storage](docs/postgres-storage.md). Образ PostgreSQL с pgvector и приватный поисковый индекс подтверждены на VPS: verify на `3c10221592bdc749f349f8a34db9e7f603f80097` прошёл 06.10.2026 (estimate/probe/rebuild/status/QA/benchmark и сохранность user state). Это snapshot названной версии, а не подтверждение любого последующего пакета; дальнейшие операции — по [операторской процедуре](docs/private-search-operations.md) и выбранной Goal. Яндекс 360 требуется для реального PWA onboarding; synthetic suite использует test mailbox. Применимые CI-проверки указаны в [CI/CD Rules](ci-cd-rules.md).
 
 Owner PWA auth backend поставляется выключенным по умолчанию. Переменные, API contract, mail/session/linking policy и условия включения — в [PWA auth](docs/pwa-auth.md). Новые credentials не заменяют Telegram initData в прежних routes.
 
@@ -286,7 +286,7 @@ Runtime sync for JSON/content changes is deployment-environment-specific. Reposi
 
 ## Границы дальнейшей работы
 
-- Дальнейшее развитие PWA, PostgreSQL, прогресса и повторения определяется [спецификацией](docs/project-spec.md) и [планом](docs/delivery-plan.md); реализованное подтверждается кодом, CI и соответствующей поставкой
+- Дальнейшее развитие PWA, PostgreSQL, прогресса и повторения определяется [спецификацией](docs/project-spec.md); реализованное подтверждается кодом, CI и соответствующей поставкой
 - webhook как обязательный/единственный runtime mode; доступен только опциональный infrastructure experiment за `TELEGRAM_UPDATE_MODE=webhook`
 - runtime LLM-генерация вопросов запрещена; optional RAG поверх retrieval требует отдельного решения и оценки
 - расширение Module 2 на новые темы без отдельного согласованного решения (помимо уже открытых активных категорий)
@@ -309,19 +309,22 @@ README is the repository entrypoint and navigation layer, not the full product s
 |---|---|---|
 | [AGENTS.md](AGENTS.md) | Постоянный router, Goal, AC/Evidence, проверки, Git/PR и поставка | При старте и восстановлении контекста |
 | [Project Specification](docs/project-spec.md) | Каноническая продуктовая/проектная спецификация | Нужно проверить scope, продуктовые правила, модель контента и runtime-ограничения |
-| [Delivery Plan](docs/delivery-plan.md) | Операционное состояние delivery | Нужно понять текущие checkpoints, активный фокус и следующий рекомендуемый шаг |
 | [Обработка учебных данных](docs/data-processing.md) | Фактические цели/потоки по коду, границы удаления и открытые runtime вопросы | При проверке Telegram/PWA privacy и Q-09/11 |
-| [Delivery Plan Archive](docs/delivery-plan-archive.md) | Исторический архив delivery | Только для явных history/archive/reconciliation tasks |
 | [CI/CD Rules](ci-cd-rules.md) | Правила настройки workflows, gates, artifacts, окружений и recovery | При настройке CI/CD и исправлении pipeline |
-| [Workflow adoption record](docs/archive/ai-delivery-infrastructure-plan.md) | Происхождение принятых документов и прежнее решение по Context Bundle Builder | При проверке истории workflow; текущие задачи находятся в Delivery Plan |
+| [Workflow adoption record](docs/archive/ai-delivery-infrastructure-plan.md) | Происхождение принятых документов и прежнее решение по Context Bundle Builder | При проверке истории workflow |
 | [Mini App deployment / QA runbook](docs/miniapp-deployment-qa.md) | Чеклист/runbook по настройке `MINI_APP_URL`, HTTPS static hosting и ручной Telegram QA | Перед deployment-валидацией или ручным Mini App QA |
 
 Source-of-truth модель:
 - Product scope хранится в `docs/project-spec.md`.
-- Текущее delivery-состояние хранится в `docs/delivery-plan.md`.
 - Source of truth банка вопросов — JSON-файлы в `content/questions/`.
 - PostgreSQL — действующее production-хранилище; SQLite остаётся для локальных и совместимых проверочных сценариев.
 
+
+## Рабочее состояние
+
+Из чистого клона начните с [AGENTS.md](AGENTS.md), [Project Spec](docs/project-spec.md) и профильного runbook. Требования, команды и процедуры доступны в репозитории.
+
+План и checkpoint цели хранятся в `~/.codex/project-state/github.com/just9120/psychology-quiz/active/<goal-id>.md`. Отложенные обязательства находятся в `backlog.md`, материалы проверок и исторические снимки — в `audits/` того же каталога. Привязка общая для клонов и worktrees этого remote. При переносе на другую машину локальные записи передаются отдельно. Статус поставки проверяйте по GitHub CI/CD и операторским записям соответствующей ревизии.
 
 ## Mini App setup (MVP)
 

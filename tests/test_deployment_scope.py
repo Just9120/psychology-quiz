@@ -1,0 +1,92 @@
+from pathlib import Path
+import runpy
+import subprocess
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+scope = runpy.run_path(str(ROOT / ".github/scripts/deployment_scope.py"))
+classify = scope["classify"]
+production_baseline = scope["production_baseline"]
+requires_delivery = scope["requires_delivery"]
+REPO = "Just9120/psychology-quiz"
+SHA = "a" * 40
+
+
+@pytest.mark.parametrize(("paths", "expected"), [
+    ([""], False),
+    (["README.md", "docs/delivery-plan.md", "docs/delivery-plan-archive.md"], False),
+    (["AGENTS.md", "ci-cd-rules.md", ".github/workflows/deploy-production.yml",
+      ".github/scripts/deployment_scope.py", "tests/test_deployment_scope.py"], False),
+    (["README.md", "app/main.py"], True),
+    (["content/questions/example.json"], True),
+    (["pwa/src/App.tsx"], True),
+    (["deploy.sh"], True),
+    ([".github/workflows/ci.yml"], True),
+    (["requirements.lock"], True),
+])
+def test_requires_delivery(paths, expected):
+    assert requires_delivery(paths) is expected
+
+
+def test_docs_after_an_undeployed_runtime_commit_still_require_delivery(tmp_path):
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Workflow test")
+    git("config", "user.email", "workflow@example.test")
+    (tmp_path / "README.md").write_text("base\n")
+    git("add", ".")
+    git("commit", "-qm", "deployed")
+    deployed = git("rev-parse", "HEAD")
+    (tmp_path / "README.md").write_text("docs change\n")
+    git("commit", "-qam", "documentation")
+    assert not classify(git("rev-parse", "HEAD"), deployed, root=tmp_path)
+
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app/worker.py").write_text("runtime change\n")
+    git("add", ".")
+    git("commit", "-qm", "runtime")
+    runtime = git("rev-parse", "HEAD")
+    (tmp_path / "README.md").write_text("second docs change\n")
+    git("commit", "-qam", "more documentation")
+    candidate = git("rev-parse", "HEAD")
+    assert classify(candidate, deployed, root=tmp_path)
+    assert not classify(candidate, runtime, root=tmp_path)
+    with pytest.raises(ValueError, match="Exact production base"):
+        classify(runtime, deployed, root=tmp_path)
+
+
+@pytest.mark.parametrize(("job_status", "status", "run_sha"), [
+    ("success", "success", SHA),
+    ("failure", "success", SHA),
+    ("success", "in_progress", SHA),
+    ("success", "success", "b" * 40),
+])
+def test_baseline_requires_successful_exact_production_job(job_status, status, run_sha):
+    responses = {
+        "deployments?environment=production&per_page=20": [
+            {"id": 1, "environment": "production", "ref": "main", "sha": SHA,
+             "performed_via_github_app": {"slug": "github-actions"}},
+        ],
+        "deployments/1/statuses?per_page=1": [
+            {"state": status, "log_url": f"https://github.com/{REPO}/actions/runs/2/job/3"},
+        ],
+        "actions/runs/2": {
+            "path": ".github/workflows/deploy-production.yml", "event": "workflow_run",
+            "head_sha": run_sha, "head_branch": "main", "repository": {"full_name": REPO},
+        },
+        "actions/jobs/3": {
+            "run_id": 2, "head_sha": SHA, "name": "Deploy production", "conclusion": job_status,
+        },
+    }
+
+    def lookup(path):
+        return responses[path.removeprefix(f"repos/{REPO}/")]
+
+    if (job_status, status, run_sha) == ("success", "success", SHA):
+        assert production_baseline(REPO, lookup) == SHA
+    else:
+        with pytest.raises(ValueError, match="No confirmed production deployment"):
+            production_baseline(REPO, lookup)

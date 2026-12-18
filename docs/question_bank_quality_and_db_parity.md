@@ -1,6 +1,6 @@
 # Question bank structural quality and SQLite parity audit
 
-> Контекст документа: прежний review/RFC с ограниченным scope и Evidence на описанную в нём версию. Согласованные требования — [spec](project-spec.md), текущие AC/findings и выбор работы — [план](delivery-plan.md). Старые рекомендации и слова «current/ready» не подтверждают новые AC и не разрешают реализацию.
+> Контекст документа: прежний review/RFC с ограниченным scope и Evidence на описанную в нём версию. Согласованные требования — [spec](project-spec.md), текущие AC/findings и выбор работы — [рабочее состояние](../README.md#рабочее-состояние). Старые рекомендации и слова «current/ready» не подтверждают новые AC и не разрешают реализацию.
 
 ## Scope
 
@@ -33,7 +33,7 @@ The previous full one-record-per-question manifest was removed because it over-l
 - Deterministic answer-length severity rule: include only cases where the keyed option is the longest option, `length(correct) / median(length(distractors)) >= 2.75`, and `length(correct) - max(length(distractors)) >= 45`; keep at most the 50 highest ratio/delta cases.
 - Confirmed structural blockers, exact duplicate IDs, and duplicate normalized stems are not present in the current active approved bank.
 
-These historical queue entries are review targets, not automatic authorization to rewrite ambiguous psychology content or to create a separate PR. Current findings, source holds and selected Goal scope are recorded in the [delivery plan](delivery-plan.md); stable question IDs and prior attempts are preserved.
+These historical queue entries are review targets, not automatic authorization to rewrite ambiguous psychology content or to create a separate PR. Current findings, source holds and selected Goal scope are recorded in [local project state](../README.md#рабочее-состояние); stable question IDs and prior attempts are preserved.
 
 ## SQLite parity model
 
