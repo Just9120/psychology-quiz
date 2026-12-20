@@ -17,6 +17,8 @@ from scripts.ci_scope import changed_paths, documentation_only
 DELIVERY_CONTROL_FILES = frozenset({
     ".github/scripts/deployment_scope.py",
     ".github/workflows/deploy-production.yml",
+    ".github/workflows/deploy.yml",
+    "tests/test_deploy_production_contract.py",
     "tests/test_ci_scope.py",
     "tests/test_deployment_scope.py",
 })
@@ -28,6 +30,23 @@ MANUAL_REGRESSION_CI_TRANSITION = (
     "100644 blob 7cca8fd806a84b7075956d11c431055661a60e90",
 )
 MANUAL_REGRESSION_ROLLOUT_PARENT = "3d1d7dcf52e0895ae13a31c65f97c322b4e311d1"
+# The CI-only profile migration is exempt only for these reviewed Git objects.
+# In particular, later edits to the CI selector cannot silently skip delivery.
+VALIDATION_TRANSITIONS = {
+    CI_WORKFLOW: (
+        "100644 blob ade085f89abf2fce5c36435f71d98006e6c9d214",
+        "100644 blob 0204bc485dee141099615a7da9cfa74a66949a1f",
+    ),
+    ".github/workflows/full-regression.yml": (
+        "",
+        "100644 blob 973d0da3685a029e2d341b8ea5adb2725d19e3e8",
+    ),
+    "scripts/ci_scope.py": (
+        "100644 blob efc63d71e28d6d5924baa00fa6fa5584f08c9974",
+        "100644 blob c7018bcb205b8f1318ef7732c4afa6312c902c8f",
+    ),
+}
+DEPLOY_WORKFLOW_PATHS = {".github/workflows/deploy.yml", ".github/workflows/deploy-production.yml"}
 
 
 def requires_delivery(paths: list[str]) -> bool:
@@ -56,7 +75,7 @@ def production_baseline(repository: str, lookup=api) -> str:
         run_id, job_id = match.groups()
         run = lookup(f"repos/{repository}/actions/runs/{run_id}")
         job = lookup(f"repos/{repository}/actions/jobs/{job_id}")
-        if (run["path"] == ".github/workflows/deploy-production.yml"
+        if (run["path"] in DEPLOY_WORKFLOW_PATHS
                 and run["head_sha"] == sha and run["head_branch"] == "main"
                 and run["repository"]["full_name"] == repository
                 and run["event"] in {"workflow_run", "workflow_dispatch"}
@@ -66,31 +85,42 @@ def production_baseline(repository: str, lookup=api) -> str:
     raise ValueError("No confirmed production deployment baseline in the latest 20 records")
 
 
+def tree_entry(root: Path, revision: str, path: str) -> str:
+    return subprocess.check_output(
+        ["git", "-C", str(root), "ls-tree", revision, "--", path], text=True,
+    ).partition("\t")[0]
+
+
 def classify(candidate: str, baseline: str, *, root: Path = ROOT) -> bool:
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     if not re.fullmatch(r"[0-9a-f]{40}", baseline) or head != candidate:
         raise ValueError("Exact production base and candidate checkout are required")
     subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", baseline, candidate],
                    check=True)
-    paths = changed_paths(baseline, root=root)
-    if CI_WORKFLOW not in paths:
-        return requires_delivery(paths)
-    ci_transition = tuple(
-        subprocess.check_output(
-            ["git", "-C", str(root), "ls-tree", revision, "--", CI_WORKFLOW], text=True,
-        ).partition("\t")[0]
-        for revision in (baseline, candidate)
-    )
-    if ci_transition == MANUAL_REGRESSION_CI_TRANSITION:
-        paths.remove(CI_WORKFLOW)
-    required = requires_delivery(paths)
-    if required and ci_transition[1] == MANUAL_REGRESSION_CI_TRANSITION[1]:
+    paths = set(changed_paths(baseline, root=root))
+    ci_transition = None
+    for path in paths.intersection(VALIDATION_TRANSITIONS):
+        transition = (tree_entry(root, baseline, path), tree_entry(root, candidate, path))
+        if path == CI_WORKFLOW:
+            ci_transition = transition
+        if transition == VALIDATION_TRANSITIONS[path] or (
+            path == CI_WORKFLOW and transition == MANUAL_REGRESSION_CI_TRANSITION
+        ):
+            paths.remove(path)
+    if not requires_delivery(list(paths)):
+        return False
+    if ci_transition and ci_transition[1] in (
+        MANUAL_REGRESSION_CI_TRANSITION[1], VALIDATION_TRANSITIONS[CI_WORKFLOW][1],
+    ):
         parent = subprocess.check_output(
             ["git", "-C", str(root), "rev-parse", f"{candidate}^1"], text=True,
         ).strip()
-        if parent == MANUAL_REGRESSION_ROLLOUT_PARENT:
+        if ci_transition[1] == MANUAL_REGRESSION_CI_TRANSITION[1] and parent == MANUAL_REGRESSION_ROLLOUT_PARENT:
             raise ValueError("Production delivery is outside the manual regression rollout scope")
-    return required
+        rollout_ci = VALIDATION_TRANSITIONS[CI_WORKFLOW][1]
+        if ci_transition[1] == rollout_ci and tree_entry(root, parent, CI_WORKFLOW) != rollout_ci:
+            raise ValueError("Production delivery is outside the validation workflow rollout scope")
+    return True
 
 
 def main() -> None:

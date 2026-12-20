@@ -172,7 +172,7 @@ def run_deploy(tmp_path, fault="", through_workflow=False):
     if through_workflow:
         # Execute the actual workflow step; fake SSH runs its received remote command.
         (tmp_path / "deploy.sh").write_text(code, encoding="utf-8", newline="\n")
-        workflow = Path(".github/workflows/deploy-production.yml").read_text(encoding="utf-8")
+        workflow = Path(".github/workflows/deploy.yml").read_text(encoding="utf-8")
         step = workflow.split("- name: Deploy exact revision over verified SSH", 1)[1]
         step = step.split("run: |", 1)[1].split("\n      - name:", 1)[0]
         code = 'ssh() { bash -c "${@: -1}"; }\n' + textwrap.dedent(step)
@@ -327,7 +327,7 @@ def test_ssh_transport_cannot_lose_script_to_a_child_reading_stdin(tmp_path):
 @pytest.mark.parametrize("output", ["PREFLIGHT_OK", f"[deploy] DEPLOY_OK revision={SHA}"])
 def test_workflow_rejects_zero_exit_without_completion_record(tmp_path, output):
     # A command may end successfully without executing the complete remote procedure.
-    workflow = Path(".github/workflows/deploy-production.yml").read_text(encoding="utf-8")
+    workflow = Path(".github/workflows/deploy.yml").read_text(encoding="utf-8")
     step = workflow.split("- name: Deploy exact revision over verified SSH", 1)[1]
     step = step.split("run: |", 1)[1].split("\n      - name:", 1)[0]
     (tmp_path / "deploy.sh").write_text("# synthetic script\n", encoding="utf-8")

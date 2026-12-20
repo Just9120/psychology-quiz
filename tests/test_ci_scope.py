@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from scripts.ci_scope import changed_paths, documentation_only, dependency_lock
+from scripts.ci_scope import changed_paths, comparison, documentation_only, dependency_lock
 
 
 @pytest.mark.parametrize(("ref", "expected_sha", "error"), [
@@ -18,14 +18,11 @@ from scripts.ci_scope import changed_paths, documentation_only, dependency_lock
     ("refs/tags/main", "a" * 40, "on main"),
 ])
 def test_manual_regression_sha_step(ref, expected_sha, error):
-    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
-    guard, checkout = workflow.split("- name: Verify requested regression SHA", 1)[1].split(
-        "- uses: actions/checkout", 1
-    )
-    assert "if: github.event_name == 'workflow_dispatch'" in guard
+    workflow = Path(".github/workflows/full-regression.yml").read_text(encoding="utf-8")
+    guard = workflow.split("- name: Verify requested regression SHA", 1)[1]
     assert "REGRESSION_EXPECTED_SHA: ${{ inputs.expected_sha }}" in guard
-    assert "Classify documentation-only changes" in checkout
-    program = guard.split("python3 - <<'PY'\n", 1)[1].rsplit("\n          PY", 1)[0]
+    assert "actions/checkout" not in workflow
+    program = guard.split("python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
     result = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(program)],
         env={**os.environ, "GITHUB_REF": ref, "GITHUB_SHA": "a" * 40,
@@ -42,8 +39,15 @@ def test_manual_regression_sha_step(ref, expected_sha, error):
 
 def test_regression_guard_preserves_automatic_ci_and_blocks_rejected_manual_jobs():
     workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert "workflow_dispatch:\n    inputs:\n      expected_sha:" in workflow
-    assert "required: true" in workflow.split("expected_sha:", 1)[1].split("permissions:", 1)[0]
+    regression = Path(".github/workflows/full-regression.yml").read_text(encoding="utf-8")
+    assert "on:\n  workflow_dispatch:\n    inputs:\n      expected_sha:" in regression
+    assert "required: true" in regression.split("expected_sha:", 1)[1].split("permissions:", 1)[0]
+    assert "regression:\n    needs: verify-revision\n    uses: ./.github/workflows/ci.yml" in regression
+    assert "workflow_call:" in workflow
+    assert "\n  workflow_dispatch:" not in workflow
+    deploy = Path(".github/workflows/deploy.yml").read_text(encoding="utf-8")
+    assert "workflows: [CI]" in deploy
+    assert "github.event.workflow_run.event == 'push'" in deploy
     condition = "if: always() && (github.event_name != 'workflow_dispatch' || needs.scope.result == 'success')"
     for name in ("pwa-client", "validate-and-smoke-test"):
         assert f"  {name}:\n    needs: scope\n    {condition}" in workflow
@@ -77,6 +81,25 @@ def test_code_renamed_into_documentation_still_requires_runtime_checks(tmp_path)
     (tmp_path / "docs").mkdir()
     git("mv", "app/main.py", "docs/example.md")
     git("commit", "-qm", "rename")
+    head = git("rev-parse", "HEAD")
+    assert comparison(base, root=tmp_path)[0] == base
+    assert set(comparison(base, root=tmp_path)[1]) == {"app/main.py", "docs/example.md"}
+    for invalid in (None, "bad", "0" * 40, "f" * 40, head):
+        assert comparison(invalid, root=tmp_path) == (base, None)
+    script = tmp_path / "scripts/ci_scope.py"
+    script.parent.mkdir()
+    script.write_bytes(Path("scripts/ci_scope.py").read_bytes())
+    out = tmp_path / "selection.out"
+    run = subprocess.run(
+        [sys.executable, str(script), "--github-output", str(out)],
+        env={**os.environ, "PR_BASE": "f" * 40, "PUSH_BASE": "", "CI_EVENT": "pull_request"},
+        capture_output=True, text=True, check=True,
+    )
+    assert "CI_SCOPE_INCOMPLETE_DIFF" in run.stdout
+    assert dict(line.split("=", 1) for line in out.read_text().splitlines()) == {
+        "runtime_checks": "true", "dependency_lock": "requirements-dev.lock",
+        "diff_complete": "false", "hygiene_base": base,
+    }
     paths = changed_paths(base, root=tmp_path)
     assert set(paths) == {"app/main.py", "docs/example.md"}
     assert not documentation_only(paths)

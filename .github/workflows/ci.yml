@@ -7,12 +7,7 @@ on:
   push:
     branches:
       - main
-  workflow_dispatch:
-    inputs:
-      expected_sha:
-        description: Full 40-character commit SHA requested for regression on main
-        required: true
-        type: string
+  workflow_call:
 
 permissions:
   contents: read
@@ -29,28 +24,11 @@ jobs:
     outputs:
       runtime_checks: ${{ steps.scope.outputs.runtime_checks }}
       dependency_lock: ${{ steps.scope.outputs.dependency_lock }}
+      diff_complete: ${{ steps.scope.outputs.diff_complete }}
+      hygiene_base: ${{ steps.scope.outputs.hygiene_base }}
       # Main still supplies both exact-revision artifacts to the existing CD.
       build_artifacts: ${{ steps.scope.outputs.runtime_checks != 'false' || github.event_name != 'pull_request' }}
     steps:
-      - name: Verify requested regression SHA
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          REGRESSION_EXPECTED_SHA: ${{ inputs.expected_sha }}
-        run: |
-          python3 - <<'PY'
-          import os
-          import re
-          import sys
-
-          expected = os.environ["REGRESSION_EXPECTED_SHA"]
-          if os.environ["GITHUB_REF"] != "refs/heads/main":
-              sys.exit("Run full regression on main")
-          if not re.fullmatch(r"[0-9a-f]{40}", expected):
-              sys.exit("Provide expected_sha as a full 40-character Git SHA")
-          if expected != os.environ["GITHUB_SHA"]:
-              sys.exit("The selected workflow revision does not match expected_sha")
-          print(f"REGRESSION_SHA_VALIDATED revision={expected}")
-          PY
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
@@ -60,33 +38,19 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
           CI_EVENT: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          base="${PR_BASE:-${PUSH_BASE:-}}"
-          if [[ "$CI_EVENT" != workflow_dispatch &&
-                ( ! "$base" =~ ^[0-9a-f]{40}$ || "$base" == 0000000000000000000000000000000000000000 ) ]]; then
-            echo 'CI_SCOPE_INCOMPLETE_BASE: force the existing full profile'
-            PR_BASE= PUSH_BASE= CI_EVENT=workflow_dispatch \
-              python3 scripts/ci_scope.py --github-output "$GITHUB_OUTPUT"
-          else
-            python3 scripts/ci_scope.py --github-output "$GITHUB_OUTPUT"
-          fi
+        run: python3 scripts/ci_scope.py --github-output "$GITHUB_OUTPUT"
       - name: Validate changed documentation links
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BASE: ${{ github.event.before }}
+          HYGIENE_BASE: ${{ steps.scope.outputs.hygiene_base }}
         run: |
           python3 - <<'PY'
           import os
           from pathlib import Path
           import re
-          import subprocess
           from urllib.parse import unquote, urlsplit
           from scripts.ci_scope import changed_paths
 
-          base = os.environ.get('PR_BASE') or os.environ.get('PUSH_BASE')
-          if not base or base == '0' * 40:
-              base = subprocess.check_output(['git', 'rev-parse', 'HEAD^'], text=True).strip()
+          base = os.environ['HYGIENE_BASE']
           root = Path.cwd().resolve()
           for name in changed_paths(base):
               path = root / name
@@ -187,7 +151,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends nginx
           python tests/nginx_smoke.py
       - name: Upload versioned public assets
-        if: needs.scope.outputs.build_artifacts != 'false'
+        if: needs.scope.outputs.build_artifacts != 'false' && github.event_name != 'workflow_dispatch'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: pwa-${{ github.sha }}
@@ -263,19 +227,21 @@ jobs:
 
       - name: Disposable pgvector index and user-state contract
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BASE: ${{ github.event.before }}
+          CI_DIFF_COMPLETE: ${{ needs.scope.outputs.diff_complete }}
+          HYGIENE_BASE: ${{ needs.scope.outputs.hygiene_base }}
           POSTGRES_SEARCH_TEST_ADMIN_DSN: postgresql://postgres:synthetic-admin-only@127.0.0.1:5433/psychology_search_test
           POSTGRES_SEARCH_TEST_DSN: postgresql://psychology_app:synthetic-search-only@127.0.0.1:5433/psychology_search_test
         shell: bash
         run: |
           set -euo pipefail
-          base="${PR_BASE:-${PUSH_BASE:-HEAD^}}"
-          if [[ "$base" == 0000000000000000000000000000000000000000 ]]; then base=HEAD^; fi
-          changes=$(git diff --name-only "$base" HEAD)
-          if ! grep -Eq '^(app/private_search\.py|app/private_rag\.py|app/postgres_config\.py|app/source_inventory\.py|app/source_aliases\.py|app/source_evidence\.py|content/source-corpus\.json|docker-compose\.yml|Dockerfile\.search|deploy/search-debian\.sources|requirements-search\.(txt|lock)|requirements-bootstrap\.(txt|lock)|requirements-dev\.(txt|lock)|sql/private-search-bootstrap\.sql|scripts/ci_pgvector_transition\.sh|scripts/postgres_vps\.py|tests/integration_private_search_postgres\.py|tests/conftest\.py|\.github/workflows/ci\.yml)$' <<< "$changes"; then
-            echo "Private search unchanged; isolated pgvector check not applicable"
-            exit 0
+          if [[ "$CI_DIFF_COMPLETE" == true ]]; then
+            changes=$(git diff --no-renames --name-only "$HYGIENE_BASE" HEAD)
+            if ! grep -Eq '^(app/private_search\.py|app/private_rag\.py|app/postgres_config\.py|app/source_inventory\.py|app/source_aliases\.py|app/source_evidence\.py|content/source-corpus\.json|docker-compose\.yml|Dockerfile\.search|deploy/search-debian\.sources|requirements-search\.(txt|lock)|requirements-bootstrap\.(txt|lock)|requirements-dev\.(txt|lock)|sql/private-search-bootstrap\.sql|scripts/ci_pgvector_transition\.sh|scripts/postgres_vps\.py|tests/integration_private_search_postgres\.py|tests/conftest\.py|\.github/workflows/ci\.yml)$' <<< "$changes"; then
+              echo "Private search unchanged; isolated pgvector check not applicable"
+              exit 0
+            fi
+          else
+            echo "Explicit regression or incomplete diff; isolated pgvector check required"
           fi
           docker build --file Dockerfile.search --tag psychology-private-search-ci .
           docker run --rm --network none --read-only psychology-private-search-ci --help >/dev/null
@@ -352,14 +318,8 @@ jobs:
 
       - name: Check for whitespace and merge marker issues
         env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BASE: ${{ github.event.before }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          base="${PR_BASE:-${PUSH_BASE:-HEAD^}}"
-          if [[ "$base" == 0000000000000000000000000000000000000000 ]]; then base=HEAD^; fi
-          git diff --check "$base" HEAD
+          HYGIENE_BASE: ${{ needs.scope.outputs.hygiene_base }}
+        run: git diff --check "$HYGIENE_BASE" HEAD
 
       - name: Initialize temporary database
         run: python scripts/init_db.py
