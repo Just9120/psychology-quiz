@@ -105,13 +105,14 @@ def test_only_reviewed_ci_transition_is_excluded_from_delivery(tmp_path, monkeyp
     assert classify(git("rev-parse", "HEAD"), deployed, root=tmp_path)
 
 
+@pytest.mark.parametrize("workflow_path", ["deploy.yml", "deploy-production.yml"])
 @pytest.mark.parametrize(("job_status", "status", "run_sha"), [
     ("success", "success", SHA),
     ("failure", "success", SHA),
     ("success", "in_progress", SHA),
     ("success", "success", "b" * 40),
 ])
-def test_baseline_requires_successful_exact_production_job(job_status, status, run_sha):
+def test_baseline_requires_successful_exact_production_job(job_status, status, run_sha, workflow_path):
     responses = {
         "deployments?environment=production&per_page=20": [
             {"id": 1, "environment": "production", "ref": "main", "sha": SHA,
@@ -121,7 +122,7 @@ def test_baseline_requires_successful_exact_production_job(job_status, status, r
             {"state": status, "log_url": f"https://github.com/{REPO}/actions/runs/2/job/3"},
         ],
         "actions/runs/2": {
-            "path": ".github/workflows/deploy-production.yml", "event": "workflow_run",
+            "path": f".github/workflows/{workflow_path}", "event": "workflow_run",
             "head_sha": run_sha, "head_branch": "main", "repository": {"full_name": REPO},
         },
         "actions/jobs/3": {
@@ -137,3 +138,47 @@ def test_baseline_requires_successful_exact_production_job(job_status, status, r
     else:
         with pytest.raises(ValueError, match="No confirmed production deployment"):
             production_baseline(REPO, lookup)
+
+
+def test_validation_split_ignores_only_reviewed_files_and_blocks_runtime_during_rollout(tmp_path, monkeypatch):
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(tmp_path), *args], text=True).strip()
+
+    def write(path, body):
+        file = tmp_path / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(body, encoding="utf-8")
+
+    ci = ".github/workflows/ci.yml"
+    regression = ".github/workflows/full-regression.yml"
+    selector = "scripts/ci_scope.py"
+    git("init", "-q")
+    git("config", "user.name", "Workflow test")
+    git("config", "user.email", "workflow@example.test")
+    write(ci, "old CI")
+    write(selector, "old selector")
+    git("add", ".")
+    git("commit", "-qm", "deployed")
+    deployed = git("rev-parse", "HEAD")
+    write("app/example.py", "runtime change")
+    git("add", ".")
+    git("commit", "-qm", "undeployed runtime")
+    runtime = git("rev-parse", "HEAD")
+    write(ci, "new CI")
+    write(regression, "new regression")
+    write(selector, "new selector")
+    git("add", ".")
+    git("commit", "-qm", "validation rollout")
+    rollout = git("rev-parse", "HEAD")
+    transitions = {
+        path: tuple(git("ls-tree", revision, "--", path).partition("\t")[0]
+                    for revision in (deployed, rollout))
+        for path in (ci, regression, selector)
+    }
+    monkeypatch.setitem(classify.__globals__, "VALIDATION_TRANSITIONS", transitions)
+    assert not classify(rollout, runtime, root=tmp_path)
+    with pytest.raises(ValueError, match="outside the validation workflow rollout scope"):
+        classify(rollout, deployed, root=tmp_path)
+    write(selector, "unreviewed selector change")
+    git("commit", "-qam", "follow-up selector change")
+    assert classify(git("rev-parse", "HEAD"), runtime, root=tmp_path)

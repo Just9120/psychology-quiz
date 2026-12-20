@@ -1,0 +1,40 @@
+name: Full regression
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full 40-character commit SHA requested for regression on main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify-revision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify requested regression SHA
+        env:
+          REGRESSION_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          expected = os.environ["REGRESSION_EXPECTED_SHA"]
+          if os.environ["GITHUB_REF"] != "refs/heads/main":
+              sys.exit("Run full regression on main")
+          if not re.fullmatch(r"[0-9a-f]{40}", expected):
+              sys.exit("Provide expected_sha as a full 40-character Git SHA")
+          if expected != os.environ["GITHUB_SHA"]:
+              sys.exit("The selected workflow revision does not match expected_sha")
+          print(f"REGRESSION_SHA_VALIDATED revision={expected}")
+          PY
+
+  regression:
+    needs: verify-revision
+    uses: ./.github/workflows/ci.yml

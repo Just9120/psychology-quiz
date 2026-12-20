@@ -36,18 +36,40 @@ def dependency_lock(runtime_checks):
     return 'requirements.lock' if runtime_checks is False else 'requirements-dev.lock'
 
 
-def main():
+def comparison(base: str | None, *, root: Path = ROOT) -> tuple[str, list[str] | None]:
+    """Give selection a verified diff, otherwise use the fallback only for hygiene."""
+    git = ["git", "-C", str(root)]
+    if base and re.fullmatch(r"[0-9a-f]{40}", base) and base != "0" * 40:
+        ancestor = subprocess.run(
+            [*git, "merge-base", "--is-ancestor", base, "HEAD"], capture_output=True,
+        )
+        if ancestor.returncode == 0:
+            paths = changed_paths(base, root=root)
+            if any(paths):
+                return base, paths
+    parent = subprocess.run([*git, "rev-parse", "--verify", "HEAD^"], capture_output=True)
+    if parent.returncode == 0:
+        return parent.stdout.decode().strip(), None
+    empty_tree = subprocess.check_output([*git, "mktree"], input=b"").decode().strip()
+    return empty_tree, None
+
+
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--github-output", type=Path, required=True)
     args = parser.parse_args()
-    base = os.environ.get("PR_BASE") or os.environ.get("PUSH_BASE")
-    if not base or base == "0" * 40:
-        base = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD^"]).decode().strip()
-    paths = changed_paths(base)
-    required = os.environ.get("CI_EVENT") == "workflow_dispatch" or not documentation_only(paths)
+    manual = os.environ.get("CI_EVENT") == "workflow_dispatch"
+    event_base = os.environ.get("PR_BASE") or os.environ.get("PUSH_BASE")
+    base, paths = comparison(None if manual else event_base)
+    complete = paths is not None
+    required = not documentation_only(paths or [])
+    if not complete:
+        print("CI_SCOPE_FULL_REGRESSION" if manual else "CI_SCOPE_INCOMPLETE_DIFF")
     with args.github_output.open("a", encoding="utf-8") as output:
         output.write(f"runtime_checks={'true' if required else 'false'}\n")
         output.write(f"dependency_lock={dependency_lock(required)}\n")
+        output.write(f"diff_complete={str(complete).lower()}\n")
+        output.write(f"hygiene_base={base}\n")
     print("CI_SCOPE_RUNTIME_REQUIRED" if required else "CI_SCOPE_DOCUMENTATION_ONLY")
 
 
