@@ -159,7 +159,7 @@ nginx() { printf 'nginx %s\n' "$*" >> "$COMMAND_LOG"; [[ "$FAULT" != nginx ]]; }
 
 
 def run_deploy(tmp_path, fault="", through_workflow=False):
-    bash = ("C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else shutil.which("bash"))
+    bash = (os.environ.get("GIT_BASH", "C:/Program Files/Git/bin/bash.exe") if os.name == "nt" else shutil.which("bash"))
     assert bash and Path(bash).exists(), "Bash is required for deployment behavior tests"
     (tmp_path / ".env").write_text("BOT_TOKEN=synthetic\n", encoding="utf-8")
     (tmp_path / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
@@ -172,7 +172,7 @@ def run_deploy(tmp_path, fault="", through_workflow=False):
     if through_workflow:
         # Execute the actual workflow step; fake SSH runs its received remote command.
         (tmp_path / "deploy.sh").write_text(code, encoding="utf-8", newline="\n")
-        workflow = Path(".github/workflows/deploy.yml").read_text(encoding="utf-8")
+        workflow = Path(".github/workflows/cd.yml").read_text(encoding="utf-8")
         step = workflow.split("- name: Deploy exact revision over verified SSH", 1)[1]
         step = step.split("run: |", 1)[1].split("\n      - name:", 1)[0]
         code = 'ssh() { bash -c "${@: -1}"; }\n' + textwrap.dedent(step)
@@ -327,13 +327,13 @@ def test_ssh_transport_cannot_lose_script_to_a_child_reading_stdin(tmp_path):
 @pytest.mark.parametrize("output", ["PREFLIGHT_OK", f"[deploy] DEPLOY_OK revision={SHA}"])
 def test_workflow_rejects_zero_exit_without_completion_record(tmp_path, output):
     # A command may end successfully without executing the complete remote procedure.
-    workflow = Path(".github/workflows/deploy.yml").read_text(encoding="utf-8")
+    workflow = Path(".github/workflows/cd.yml").read_text(encoding="utf-8")
     step = workflow.split("- name: Deploy exact revision over verified SSH", 1)[1]
     step = step.split("run: |", 1)[1].split("\n      - name:", 1)[0]
     (tmp_path / "deploy.sh").write_text("# synthetic script\n", encoding="utf-8")
     env = {**os.environ, "EXPECTED_SHA": SHA, "DEPLOY_USER": "test", "DEPLOY_HOST": "localhost", "RUNNER_TEMP": tmp_path.as_posix(),
            "REMOTE_DIR": "/tmp/psychology-pwa.ABC123xy", "ARTIFACT_DIGEST": "c" * 64}
-    bash = "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else shutil.which("bash")
+    bash = os.environ.get("GIT_BASH", "C:/Program Files/Git/bin/bash.exe") if os.name == "nt" else shutil.which("bash")
     result = subprocess.run([bash, "-c", "ssh() { cat >/dev/null; printf '%s\\n' '" + output + "'; }\n" + textwrap.dedent(step)],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20)
     assert result.returncode != 0
