@@ -18,6 +18,7 @@ DELIVERY_CONTROL_FILES = frozenset({
     ".github/scripts/deployment_scope.py",
     ".github/workflows/deploy-production.yml",
     ".github/workflows/deploy.yml",
+    ".github/workflows/cd.yml",
     "tests/test_deploy_production_contract.py",
     "tests/test_ci_scope.py",
     "tests/test_deployment_scope.py",
@@ -35,18 +36,20 @@ MANUAL_REGRESSION_ROLLOUT_PARENT = "3d1d7dcf52e0895ae13a31c65f97c322b4e311d1"
 VALIDATION_TRANSITIONS = {
     CI_WORKFLOW: (
         "100644 blob ade085f89abf2fce5c36435f71d98006e6c9d214",
-        "100644 blob 0204bc485dee141099615a7da9cfa74a66949a1f",
+        "100644 blob 4589b6f8bf6867735810f61a2042fe1c79528c3c",
     ),
     ".github/workflows/full-regression.yml": (
         "",
-        "100644 blob 973d0da3685a029e2d341b8ea5adb2725d19e3e8",
+        "100644 blob 2303ae438fc7077c53ed65dae79720ba288f051e",
     ),
     "scripts/ci_scope.py": (
         "100644 blob efc63d71e28d6d5924baa00fa6fa5584f08c9974",
-        "100644 blob c7018bcb205b8f1318ef7732c4afa6312c902c8f",
+        "100644 blob c948a6ffd2941a6c77f25f934434fc0caaf74e66",
     ),
 }
-DEPLOY_WORKFLOW_PATHS = {".github/workflows/deploy.yml", ".github/workflows/deploy-production.yml"}
+DEPLOY_WORKFLOW_PATHS = {
+    ".github/workflows/cd.yml", ".github/workflows/deploy.yml", ".github/workflows/deploy-production.yml",
+}
 
 
 def requires_delivery(paths: list[str]) -> bool:

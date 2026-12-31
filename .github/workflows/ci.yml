@@ -24,7 +24,7 @@ jobs:
     outputs:
       runtime_checks: ${{ steps.scope.outputs.runtime_checks }}
       dependency_lock: ${{ steps.scope.outputs.dependency_lock }}
-      diff_complete: ${{ steps.scope.outputs.diff_complete }}
+      pgvector_checks: ${{ steps.scope.outputs.pgvector_checks }}
       hygiene_base: ${{ steps.scope.outputs.hygiene_base }}
       # Main still supplies both exact-revision artifacts to the existing CD.
       build_artifacts: ${{ steps.scope.outputs.runtime_checks != 'false' || github.event_name != 'pull_request' }}
@@ -75,7 +75,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: ${{ needs.scope.outputs.runtime_checks != 'false' && 'postgres:18.6-bookworm@sha256:3725f4e2499eef5134592b3b4ab79a543ed7f8e533b05b5b637af926630f6650' || '' }}
+        image: ${{ needs.scope.result == 'success' && needs.scope.outputs.runtime_checks != 'false' && 'postgres:18.6-bookworm@sha256:3725f4e2499eef5134592b3b4ab79a543ed7f8e533b05b5b637af926630f6650' || '' }}
         env:
           POSTGRES_DB: psychology_test
           POSTGRES_PASSWORD: synthetic-admin-only
@@ -151,7 +151,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends nginx
           python tests/nginx_smoke.py
       - name: Upload versioned public assets
-        if: needs.scope.outputs.build_artifacts != 'false' && github.event_name != 'workflow_dispatch'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: pwa-${{ github.sha }}
@@ -169,7 +169,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: ${{ needs.scope.outputs.runtime_checks != 'false' && 'postgres:18.6-bookworm@sha256:3725f4e2499eef5134592b3b4ab79a543ed7f8e533b05b5b637af926630f6650' || '' }}
+        image: ${{ needs.scope.result == 'success' && needs.scope.outputs.runtime_checks != 'false' && 'postgres:18.6-bookworm@sha256:3725f4e2499eef5134592b3b4ab79a543ed7f8e533b05b5b637af926630f6650' || '' }}
         env:
           POSTGRES_DB: psychology_test
           POSTGRES_PASSWORD: synthetic-admin-only
@@ -226,23 +226,13 @@ jobs:
           python -m pytest -q
 
       - name: Disposable pgvector index and user-state contract
+        if: needs.scope.outputs.pgvector_checks != 'false'
         env:
-          CI_DIFF_COMPLETE: ${{ needs.scope.outputs.diff_complete }}
-          HYGIENE_BASE: ${{ needs.scope.outputs.hygiene_base }}
           POSTGRES_SEARCH_TEST_ADMIN_DSN: postgresql://postgres:synthetic-admin-only@127.0.0.1:5433/psychology_search_test
           POSTGRES_SEARCH_TEST_DSN: postgresql://psychology_app:synthetic-search-only@127.0.0.1:5433/psychology_search_test
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$CI_DIFF_COMPLETE" == true ]]; then
-            changes=$(git diff --no-renames --name-only "$HYGIENE_BASE" HEAD)
-            if ! grep -Eq '^(app/private_search\.py|app/private_rag\.py|app/postgres_config\.py|app/source_inventory\.py|app/source_aliases\.py|app/source_evidence\.py|content/source-corpus\.json|docker-compose\.yml|Dockerfile\.search|deploy/search-debian\.sources|requirements-search\.(txt|lock)|requirements-bootstrap\.(txt|lock)|requirements-dev\.(txt|lock)|sql/private-search-bootstrap\.sql|scripts/ci_pgvector_transition\.sh|scripts/postgres_vps\.py|tests/integration_private_search_postgres\.py|tests/conftest\.py|\.github/workflows/ci\.yml)$' <<< "$changes"; then
-              echo "Private search unchanged; isolated pgvector check not applicable"
-              exit 0
-            fi
-          else
-            echo "Explicit regression or incomplete diff; isolated pgvector check required"
-          fi
           docker build --file Dockerfile.search --tag psychology-private-search-ci .
           docker run --rm --network none --read-only psychology-private-search-ci --help >/dev/null
           docker run --rm --network none --read-only --entrypoint python psychology-private-search-ci \

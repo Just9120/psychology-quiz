@@ -48,22 +48,29 @@ Production can run in either long polling or webhook mode. Long polling remains 
 
 ## CI/CD and deployment model
 
-Repository-visible GitHub Actions are split by responsibility:
-- Для обычного PR проведите self-review, локально выполните минимальный набор проверок по изменениям и рискам и закройте отдельные REQUIRED до push. Штатный CI выполняется в GitHub Actions. Общий LocalCI применяется по явному запросу на конкретную полную регрессию или специальную диагностику.
-- CI validation runs on pull requests and pushes to `main`; [scope classifier](scripts/ci_scope.py) проверяет полный diff до PostgreSQL/browser setup. Только README/AGENTS/ci-cd-rules и Markdown в docs допускают пропуск runtime regressions. Тогда backend устанавливает runtime lock без неиспользуемого pytest; неизвестный выбор сохраняет полный dev lock. Pip cache привязан к lockfiles, установка всегда проверяет hashes. Для docs-only PR остаются проверка ссылок, документационный контракт, статические проверки, контентные валидаторы и SQLite smoke. Сборки и доверенные артефакты точной ревизии сохраняются для штатного CI на `main`. Required jobs остаются активными, ошибка classifier останавливает их; code/content/Vault/dependency/workflow changes и manual runs выполняют полный набор;
-- routine delivery follows [AGENTS.md](AGENTS.md) and [project procedures](docs/miniapp-deployment-qa.md); workflow/settings changes require their own authorized scope;
-- CI must not deploy, access production SSH, or mutate production runtime state;
-- deployment/CD uses Repository Secrets and the configured target environment; after merge, verify deployed commit/runtime state when deployment matters;
-- тот же production CD публикует PWA из проверенного main CI artifact: общий VPS lock, backend checks, atomic static activation и public smoke; порядок, selection и recovery — в [PWA procedure](docs/pwa-delivery.md);
-- CD после успешного main CI сравнивает точную ревизию с последней подтверждённой поставкой. Документация и перечисленные файлы контроля CD проходят без production job. Входы runtime требуют штатный CD. Условия выбора описаны в [CI/CD Rules](ci-cd-rules.md#условия-применения-в-psychologyatlas).
-- `main` принимает изменения через PR с успешными `pwa-client` и `validate-and-smoke-test` на актуальной revision и свежей base; обход администратором, force push и удаление запрещены. Production Environment принимает только `main`, без отдельного ручного approval; payloads и settings evidence — в [процедуре](docs/miniapp-deployment-qa.md).
+### Условия применения в PsychologyAtlas
 
+[CI/CD Rules](ci-cd-rules.md) задают порядок PR (§1), поставки и восстановления (§2–3), ручной регрессии (§4), настройки, защиты и проверки pipeline (§5–7). Изменения workflow и внешних настроек требуют соответствующего поручения. [Операторская процедура](docs/miniapp-deployment-qa.md) описывает SSH, очередь, backup, recovery, smoke и привязки окружения. Публикация [PWA](docs/pwa-delivery.md) входит в общую поставку на VPS.
+
+[CI](.github/workflows/ci.yml) проверяет merge ref PR к `main` и отдельно точный push SHA на `main`. Обязательны оба статуса GitHub Actions, `pwa-client` и `validate-and-smoke-test`, на свежей базе. Обход администратором, force push и удаление основной ветки запрещены. CI не получает SSH-доступ к production. Ошибка [селектора](scripts/ci_scope.py) блокирует обе проверки.
+
+| Вход | Проверки и сборка |
+| --- | --- |
+| Полный непустой diff только из корневых README.md, AGENTS.md, ci-cd-rules.md и Markdown в docs/ | `runtime_checks=false`. Остаются ссылки, контракт заголовков deployment / QA, Python, shell, JSON, четыре валидатора, SQLite init/seed/parity и whitespace. Backend использует runtime lock. В PR сборки пропускаются. На main остаются компонентные тесты и сборки точной ревизии. |
+| Код, контент, Vault, зависимости, workflow или другие пути | `runtime_checks=true`. Dev lock, pytest, Compose, проверки отказов поставки, сборки, Chromium с SQLite и после импорта в PostgreSQL, Nginx. Изолированный pgvector и восстановление пользовательских данных проверяются при изменении входов поиска, БД, тестовой среды или CI по селектору. |
+| Ручная регрессия, неполный или пустой diff | Все проверки, включая pgvector. Запасное сравнение с родителем или пустым деревом применяется только для ссылок и whitespace. |
+
+Кэш pip зависит от lock-файлов. Установка проверяет hashes. Только push CI на main публикует артефакты PWA и backend с SHA для CD. Результаты PR не заменяют проверку новых артефактов main.
+
+[CD](.github/workflows/cd.yml) после успешного push CI сверяет последний CI точной текущей версии main и [сравнивает](.github/scripts/deployment_scope.py) её с последней подтверждённой production-поставкой. Учитываются успешные записи прежних путей Deploy. Документация, перечисленные файлы контроля CD и проверенные переходы CI, селектора и ручного профиля по точным Git-объектам проходят без production job. Другие изменения этих входов и накопленный runtime требуют CD. Неизвестная база или неожиданный runtime при переходе профилей останавливают автоматическую поставку до доступа к production. Отдельно разрешённый ручной CD требует успешного CI точного main. Environment production принимает только main без ручного approval.
 
 ## Быстрый старт и проверки
 
-Для обычного PR выбирайте точечные проверки по затронутому поведению. Обновляйте тесты изменённого поведения с учётом рисков и закрывайте отдельные обязательные проверки до push. Сначала смотрите сводку, при сбое — нужный фрагмент лога. Повтор успешного прогона нужен при изменении его входов, обязательном повторе или конкретной причине.
+Для обычного PR выбирайте точечные проверки по затронутому поведению и рискам. До push обновите тесты и проверьте совокупный diff. Для документации сверьте ссылки, ID и затронутые контракты. Штатный CI проходит в GitHub Actions без LocalCI. Общий LocalCI доступен только по явному запросу на конкретную полную регрессию или специальную диагностику. Сначала смотрите сводку, при сбое — нужный фрагмент лога. Повтор успешного прогона нужен при изменении его входов, обязательном повторе или конкретной причине.
 
-Полную регрессию запускайте по явному запросу на конкретный прогон и точный SHA из `main`. Для локального прогона используйте checkout заказанного SHA. При ручном запуске [Full regression](.github/workflows/full-regression.yml) выберите `main` и передайте полный заказанный SHA в `expected_sha`. Первая проверка сверяет ветку и фактический SHA до checkout и тяжёлых jobs. Сразу после запуска проверьте `head_sha` записи. При несовпадении остановите свой ещё выполняющийся прогон и исключите его результат из приёмки. Условия отдельной диагностики и поставки описаны в [CI/CD Rules](ci-cd-rules.md).
+Для проверки выбора CI и CD выполните `python -m pytest -q tests/test_ci_scope.py tests/test_deployment_scope.py tests/test_deploy_production_contract.py`. В Windows для этих тестов можно указать путь к рабочему Git Bash через `GIT_BASH`. Тесты используют временные репозитории и синтетические данные без подключения к production.
+
+Полную регрессию запускайте по явному запросу на конкретный прогон и точный SHA из `main`. Для локального прогона используйте checkout заказанного SHA. При ручном запуске [Full Regression](.github/workflows/full-regression.yml) выберите `main` и передайте полный заказанный SHA в `expected_sha`. Первая проверка сверяет ветку и фактический SHA до checkout и тяжёлых jobs. Затем вызывается тот же CI без публикации артефактов и запуска CD. Сразу после запуска проверьте `head_sha` записи. При несовпадении остановите свой ещё выполняющийся прогон и исключите его результат из приёмки. Условия отдельной диагностики и поставки описаны в [CI/CD Rules](ci-cd-rules.md).
 
 Рабочий каталог — корень репозитория. Runtime/CI: Python 3.12, package manager — pip; прямые зависимости задают [requirements.txt](requirements.txt), [requirements-dev.txt](requirements-dev.txt) и [requirements-search.txt](requirements-search.txt). До runtime dependencies устанавливается [requirements-bootstrap.lock](requirements-bootstrap.lock): закреплённый pip с актуальным bundled CA. Linux runtime/CI устанавливают соответствующие `*.lock` с проверкой хешей; эти файлы получены для Python 3.12 на x86_64 Linux. Для локальной работы используйте изолированное Python-окружение; команды ниже предполагают, что оно активировано. На Windows установка из прямых requirements остаётся локальным вариантом и не подтверждает точный Linux dependency graph.
 
@@ -323,6 +330,21 @@ Source-of-truth модель:
 - Source of truth банка вопросов — JSON-файлы в `content/questions/`.
 - PostgreSQL — действующее production-хранилище; SQLite остаётся для локальных и совместимых проверочных сценариев.
 
+
+## Повторное использование обработки источников
+
+Перед сверкой банка с источниками найди сохранённый снимок по [процедуре README](#повторная-проверка-учебных-источников), проверь его manifest и completion marker. При отсутствии локальных файлов сначала восстанови нужный слой из закрытого Google Drive либо проверенной локальной копии. Утрата worktree или прежнего absolute path не означает утрату журнала и не требует повторного чтения всего корпуса.
+
+Сопоставляй текущую metadata revision и digest, профиль извлечения, исходный фрагмент, fingerprint проверяемого элемента и все known/related scientific holds. Неизменённые проверенные тексты/решения используй повторно; новые/изменённые источники, вопросы и новые противоречия проверяй адресно. Метаданные, наличие кэша и совпадение SHA не являются самостоятельным scientific/publication approval. Missing layer или устаревшее основание обозначай конкретно. Полный аудит запускает отдельное поручение, обычное обновление — затронутую часть.
+
+Сохранённые досье/receipts не переписывай ради путей. PATHS.json связывает historical prefixes с локальным view; старые operator scripts внутри снимка остаются данными истории и не запускаются автоматически. Новые досье используют актуальные локальные пути и проходят прежние gates. Ключи/ученические DB и transient authenticated download URLs в снимок не включаются. Новые снимки используют сохранённые объекты/изменения, а не полный ZIP на каждом commit.
+
+## Инварианты PsychologyAtlas
+
+- Captured editions и история ответов неизменны при обновлении approved bank; actor isolation и идемпотентные receipts сохраняются во всех клиентах.
+- Реальные Drive IDs/URLs, тексты и exact capture mapping хранятся в ignored локальных данных либо в закрытом архиве результатов Google Drive по прямому поручению владельца. Git использует stable обезличенные references. Изменение provenance сохраняет publication guards и существующие review receipts; очистка истории Git не подразумевается обычной миграцией.
+- Cloudflare cloud-nodes.net остаётся custom Full; Strict только exact psy.cloud-nodes.net. Unrelated host rules сохраняются. Mini App — assets-only Worker, а не VPS origin. Изменения settings выполняются только в отдельно порученном scope.
+- Managed Vault содержит source-backed atomic notes и meaningful links; quiz/catalogue dump не заменяет базу знаний. Тематическая связь не равна независимому подтверждению источника; scientific holds не снимаются счётчиком notes.
 
 ## Рабочее состояние
 

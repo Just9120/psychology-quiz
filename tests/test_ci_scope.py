@@ -6,7 +6,7 @@ import textwrap
 
 import pytest
 
-from scripts.ci_scope import changed_paths, comparison, documentation_only, dependency_lock
+from scripts.ci_scope import changed_paths, comparison, documentation_only, dependency_lock, pgvector_required
 
 
 @pytest.mark.parametrize(("ref", "expected_sha", "error"), [
@@ -45,7 +45,7 @@ def test_regression_guard_preserves_automatic_ci_and_blocks_rejected_manual_jobs
     assert "regression:\n    needs: verify-revision\n    uses: ./.github/workflows/ci.yml" in regression
     assert "workflow_call:" in workflow
     assert "\n  workflow_dispatch:" not in workflow
-    deploy = Path(".github/workflows/deploy.yml").read_text(encoding="utf-8")
+    deploy = Path(".github/workflows/cd.yml").read_text(encoding="utf-8")
     assert "workflows: [CI]" in deploy
     assert "github.event.workflow_run.event == 'push'" in deploy
     condition = "if: always() && (github.event_name != 'workflow_dispatch' || needs.scope.result == 'success')"
@@ -98,7 +98,7 @@ def test_code_renamed_into_documentation_still_requires_runtime_checks(tmp_path)
     assert "CI_SCOPE_INCOMPLETE_DIFF" in run.stdout
     assert dict(line.split("=", 1) for line in out.read_text().splitlines()) == {
         "runtime_checks": "true", "dependency_lock": "requirements-dev.lock",
-        "diff_complete": "false", "hygiene_base": base,
+        "pgvector_checks": "true", "hygiene_base": base,
     }
     paths = changed_paths(base, root=tmp_path)
     assert set(paths) == {"app/main.py", "docs/example.md"}
@@ -137,7 +137,7 @@ def test_real_workflow_install_step_preserves_hashes_and_fails_closed(lock, expe
     workflow = Path('.github/workflows/ci.yml').read_text(encoding='utf-8')
     step = workflow.split('- name: Install dependencies', 1)[1]
     step = step.split('- name: Behavioral regression suite', 1)[0].split('run: |', 1)[1]
-    bash = 'C:/Program Files/Git/bin/bash.exe' if os.name == 'nt' else shutil.which('bash')
+    bash = os.environ.get("GIT_BASH", "C:/Program Files/Git/bin/bash.exe") if os.name == 'nt' else shutil.which('bash')
     assert bash, 'Bash is required on the Linux CI runner'
     if os.name == 'nt':
         probe = subprocess.run([bash, '-c', ':'], capture_output=True, text=True, timeout=15)
@@ -156,3 +156,28 @@ def test_real_workflow_install_step_preserves_hashes_and_fails_closed(lock, expe
         assert result.stdout.splitlines() == [
             'PACKAGE_COMMAND -m pip install --require-hashes -r requirements-bootstrap.lock',
             'PACKAGE_COMMAND -m pip install --require-hashes -r ' + expected]
+
+
+@pytest.mark.parametrize("paths,expected", [
+    (None, True), ([], True), (["docs/runbook.md"], False),
+    (["app/database.py"], True), (["app/postgres_schema.py"], True),
+    (["README.md", "requirements.lock"], True), ([".dockerignore"], True),
+    (["app/source_aliases.py"], True), (["requirements-search.lock"], True),
+    (["scripts/ci_scope.py"], True), (["pwa/package-lock.json"], False),
+])
+def test_pgvector_includes_shared_inputs_and_unknown_diff(paths, expected):
+    assert pgvector_required(paths) is expected
+
+
+def test_docs_and_artifact_gates():
+    workflow = Path(".github/workflows/ci.yml").read_text(encoding="utf-8")
+    for step in ("Behavioral regression suite", "Browser regression with temporary SQLite",
+                 "Browser regression after reconciled PostgreSQL"):
+        assert workflow.split("- name: " + step)[1].splitlines()[1].strip() == (
+            "if: needs.scope.outputs.runtime_checks != 'false'"
+        )
+    assert workflow.count("needs.scope.result == 'success' && needs.scope.outputs.runtime_checks != 'false' && 'postgres:") == 2
+    assert "if: needs.scope.outputs.pgvector_checks != 'false'" in workflow
+    for step in workflow.split("uses: actions/upload-artifact@")[:-1]:
+        assert step.strip().endswith("if: github.event_name == 'push' && github.ref == 'refs/heads/main'")
+    assert workflow.count("uses: actions/upload-artifact@") == 2

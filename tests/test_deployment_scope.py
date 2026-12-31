@@ -105,7 +105,7 @@ def test_only_reviewed_ci_transition_is_excluded_from_delivery(tmp_path, monkeyp
     assert classify(git("rev-parse", "HEAD"), deployed, root=tmp_path)
 
 
-@pytest.mark.parametrize("workflow_path", ["deploy.yml", "deploy-production.yml"])
+@pytest.mark.parametrize("workflow_path", ["cd.yml", "deploy.yml", "deploy-production.yml"])
 @pytest.mark.parametrize(("job_status", "status", "run_sha"), [
     ("success", "success", SHA),
     ("failure", "success", SHA),
